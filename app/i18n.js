@@ -558,10 +558,10 @@ const korean = {
   "Private and free. One 1.9 GB download.":
     "비공개이며 무료입니다. 1.9GB를 한 번 다운로드합니다.",
   "API key": "API 키",
-  "OpenAI, Google, OpenRouter, Vercel and more":
-    "OpenAI, Google, OpenRouter, Vercel 등",
-  "OpenAI, Google, OpenRouter, Vercel and more.":
-    "OpenAI, Google, OpenRouter, Vercel 등을 지원합니다.",
+  "InBody AI, OpenAI, Google, OpenRouter and more":
+    "InBody AI, OpenAI, Google, OpenRouter 등",
+  "InBody AI, OpenAI, Google, OpenRouter and more.":
+    "InBody AI, OpenAI, Google, OpenRouter 등을 지원합니다.",
   "Your own server": "직접 운영하는 서버",
   "On your network or online": "내부 네트워크 또는 온라인",
   "Your current AI stays connected until the new one works.":
@@ -1081,6 +1081,31 @@ const korean = {
     "Vercel AI Gateway의 모델 목록을 가져올 수 없습니다.",
   "DeepSeek model list unavailable.":
     "DeepSeek의 모델 목록을 가져올 수 없습니다.",
+  "InBody AI model list unavailable.":
+    "InBody AI의 모델 목록을 가져올 수 없습니다.",
+  "InBody AI quota unavailable.": "InBody AI 할당량 정보를 가져올 수 없습니다.",
+  "Today’s InBody AI quota: {remaining} of {limit} remaining":
+    "오늘 InBody AI 잔여 호출: {remaining} / {limit}",
+  "Daily InBody AI quota reached ({used} / {limit}). Using fallback model.":
+    "일일 InBody AI 호출 한도에 도달했습니다({used} / {limit}). 대체 모델을 사용합니다.",
+  "Sees your screen well. Uses 0.5x daily quota.":
+    "화면을 잘 보고 빠르게 답합니다. 일일 호출량의 0.5배를 사용합니다.",
+  "Better at long tasks. Uses 1x daily quota.":
+    "긴 작업에 더 강합니다. 일일 호출량의 1배를 사용합니다.",
+  "The most capable. Uses 4x daily quota.":
+    "가장 성능이 높습니다. 일일 호출량의 4배를 사용합니다.",
+  "InBody standard model. Uses 1x daily quota.":
+    "InBody 기본 모델입니다. 일일 호출량의 1배를 사용합니다.",
+  "Unlimited fallback model.": "무제한 대체 모델입니다.",
+  "Use InBody AI": "InBody AI 사용",
+  "Uses your company AI key. Voice stays on {computer}.":
+    "사내 AI 키를 사용합니다. 음성은 {computer}에 그대로 남습니다.",
+  "Company AI": "사내 AI",
+  "Use {variable} from {computer}": "{computer}의 {variable} 사용",
+  "Updates are managed by your organization.":
+    "업데이트는 회사에서 관리합니다.",
+  "You’re running {version}. Install new versions from your company portal.":
+    "현재 버전은 {version}입니다. 사내 배포 포털에서 새 버전을 설치하세요.",
   "Response interrupted.": "응답이 중단되었습니다.",
   "Missing local transcript.": "음성 인식 결과를 받지 못했습니다.",
   "Codex request failed.":
@@ -1589,10 +1614,10 @@ const simplifiedChinese = {
   "Uses the plan you already have": "使用你已有的套餐",
   "Private and free. One 1.9 GB download.": "私密且免费。只需下载一次 1.9 GB。",
   "API key": "API 密钥",
-  "OpenAI, Google, OpenRouter, Vercel and more":
-    "OpenAI、Google、OpenRouter、Vercel 等",
-  "OpenAI, Google, OpenRouter, Vercel and more.":
-    "支持 OpenAI、Google、OpenRouter、Vercel 等。",
+  "InBody AI, OpenAI, Google, OpenRouter and more":
+    "InBody AI、OpenAI、Google、OpenRouter 等",
+  "InBody AI, OpenAI, Google, OpenRouter and more.":
+    "支持 InBody AI、OpenAI、Google、OpenRouter 等。",
   "Your own server": "你自己的服务器",
   "On your network or online": "在你的网络中或在线",
   "Your current AI stays connected until the new one works.":
@@ -2121,6 +2146,28 @@ const simplifiedChinese = {
   "Vercel AI Gateway model list unavailable.":
     "无法获取 Vercel AI Gateway 的模型列表。",
   "DeepSeek model list unavailable.": "无法获取 DeepSeek 的模型列表。",
+  "InBody AI model list unavailable.": "无法获取 InBody AI 的模型列表。",
+  "InBody AI quota unavailable.": "无法获取 InBody AI 的配额信息。",
+  "Today’s InBody AI quota: {remaining} of {limit} remaining":
+    "今日 InBody AI 剩余额度：{remaining} / {limit}",
+  "Daily InBody AI quota reached ({used} / {limit}). Using fallback model.":
+    "已达到每日 InBody AI 额度上限（{used} / {limit}），将使用备用模型。",
+  "Sees your screen well. Uses 0.5x daily quota.":
+    "能清晰识别屏幕。消耗 0.5 倍每日配额。",
+  "Better at long tasks. Uses 1x daily quota.":
+    "更适合长任务。消耗 1 倍每日配额。",
+  "The most capable. Uses 4x daily quota.": "能力最强。消耗 4 倍每日配额。",
+  "InBody standard model. Uses 1x daily quota.":
+    "InBody 标准模型。消耗 1 倍每日配额。",
+  "Unlimited fallback model.": "无限制备用模型。",
+  "Use InBody AI": "使用 InBody AI",
+  "Uses your company AI key. Voice stays on {computer}.":
+    "使用公司 AI 密钥。语音仅保留在{computer}上。",
+  "Company AI": "企业 AI",
+  "Use {variable} from {computer}": "使用{computer}上的 {variable}",
+  "Updates are managed by your organization.": "更新由你的组织管理。",
+  "You’re running {version}. Install new versions from your company portal.":
+    "当前版本为 {version}。请从公司门户安装新版本。",
   "Response interrupted.": "回复已中断。",
   "Missing local transcript.": "没有收到语音识别结果。",
   "Use an address that starts with https://. Without it, only servers on your own network are allowed.":
@@ -2630,10 +2677,10 @@ const traditionalChinese = {
   "Uses the plan you already have": "使用你現有的方案",
   "Private and free. One 1.9 GB download.": "私密且免費，只需下載一次 1.9 GB。",
   "API key": "API 金鑰",
-  "OpenAI, Google, OpenRouter, Vercel and more":
-    "OpenAI、Google、OpenRouter、Vercel 等",
-  "OpenAI, Google, OpenRouter, Vercel and more.":
-    "支援 OpenAI、Google、OpenRouter、Vercel 等。",
+  "InBody AI, OpenAI, Google, OpenRouter and more":
+    "InBody AI、OpenAI、Google、OpenRouter 等",
+  "InBody AI, OpenAI, Google, OpenRouter and more.":
+    "支援 InBody AI、OpenAI、Google、OpenRouter 等。",
   "Your own server": "你自己的伺服器",
   "On your network or online": "在你的網路中或線上",
   "Your current AI stays connected until the new one works.":
@@ -3163,6 +3210,28 @@ const traditionalChinese = {
   "Vercel AI Gateway model list unavailable.":
     "無法取得 Vercel AI Gateway 的模型清單。",
   "DeepSeek model list unavailable.": "無法取得 DeepSeek 的模型清單。",
+  "InBody AI model list unavailable.": "無法取得 InBody AI 的模型清單。",
+  "InBody AI quota unavailable.": "無法取得 InBody AI 的配額資訊。",
+  "Today’s InBody AI quota: {remaining} of {limit} remaining":
+    "今日 InBody AI 剩餘額度：{remaining} / {limit}",
+  "Daily InBody AI quota reached ({used} / {limit}). Using fallback model.":
+    "已達到每日 InBody AI 額度上限（{used} / {limit}），將使用備用模型。",
+  "Sees your screen well. Uses 0.5x daily quota.":
+    "能清楚辨識螢幕。消耗 0.5 倍每日配額。",
+  "Better at long tasks. Uses 1x daily quota.":
+    "更擅長長任務。消耗 1 倍每日配額。",
+  "The most capable. Uses 4x daily quota.": "能力最強。消耗 4 倍每日配額。",
+  "InBody standard model. Uses 1x daily quota.":
+    "InBody 標準模型。消耗 1 倍每日配額。",
+  "Unlimited fallback model.": "無限制備用模型。",
+  "Use InBody AI": "使用 InBody AI",
+  "Uses your company AI key. Voice stays on {computer}.":
+    "使用公司 AI 金鑰。語音僅保留在{computer}上。",
+  "Company AI": "企業 AI",
+  "Use {variable} from {computer}": "使用{computer}上的 {variable}",
+  "Updates are managed by your organization.": "更新由你的組織管理。",
+  "You’re running {version}. Install new versions from your company portal.":
+    "目前版本為 {version}。請從公司入口網站安裝新版本。",
   "Response interrupted.": "回覆已中斷。",
   "Missing local transcript.": "沒有收到語音辨識結果。",
   "Use an address that starts with https://. Without it, only servers on your own network are allowed.":

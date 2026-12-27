@@ -319,6 +319,7 @@ function approve(
   tr,
   {
     locale = "en",
+    corporate = false,
     display,
     anchor,
     globalKeys = true,
@@ -468,6 +469,7 @@ function approve(
         panel.webContents.send("proposal", {
           ...words,
           locale,
+          corporate,
           picture,
           marker,
           platform: process.platform,

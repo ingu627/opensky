@@ -397,6 +397,12 @@ h1 {
   margin-bottom: auto;
   width: 34px;
 }
+.way.big > img.brand-mark {
+  display: block;
+  height: 28px;
+  margin-bottom: auto;
+  width: auto;
+}
 .way.big strong {
   font-size: var(--size-title);
   letter-spacing: -0.022em;

@@ -254,6 +254,35 @@ const pages = {
     const pair = livePair(prefs.provider);
     const live = isLive(prefs.provider);
     const name = tr(serviceName(prefs.provider));
+    const quotaSlot =
+      prefs.provider === "inbody" && prefs.configured ? h("div") : null;
+    if (quotaSlot) {
+      const visit = navigation;
+      sky
+        .invoke("quota")
+        ?.then((q) => {
+          if (visit !== navigation || !q || !q.limit) return;
+          const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+          quotaSlot.replaceChildren(
+            q.exhausted
+              ? tip(
+                  tr(
+                    "Daily InBody AI quota reached ({used} / {limit}). Using fallback model.",
+                    { used: fmt(q.used), limit: fmt(q.limit) },
+                  ),
+                  "warn",
+                )
+              : tip(
+                  tr(
+                    "Today’s InBody AI quota: {remaining} of {limit} remaining",
+                    { remaining: fmt(q.remaining), limit: fmt(q.limit) },
+                  ),
+                ),
+          );
+          refresh();
+        })
+        .catch(() => {});
+    }
     return [
       section(
         "switch",
@@ -261,6 +290,7 @@ const pages = {
         prefs.configured ? aiStatus() : tr("Not set up yet"),
         { value: tr("Switch") },
       ),
+      quotaSlot,
       list.length > 0 && h(".lab", null, tr("Model")),
       list.length > 0 &&
         choices(
@@ -336,7 +366,14 @@ const pages = {
                   shown.map((m) => ({
                     value: m.id,
                     title: modelName(m.id),
-                    detail: modelName(m.id) === m.id ? "" : m.id,
+                    detail: [
+                      modelName(m.id) === m.id ? "" : m.id,
+                      typeof m.dailyCallCost === "number"
+                        ? m.dailyCallCost + "×"
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
                   })),
                   prefs.model,
                   attempt(async (id) => {
@@ -358,6 +395,26 @@ const pages = {
   },
   switch() {
     const setup = (step) => () => sky.invoke("openSetup", step).catch(fail);
+    const inbodyVar = prefs.credentials.inbody?.env;
+    const inbody =
+      inbodyVar &&
+      prefs.provider !== "inbody" &&
+      opens(
+        "InBody AI",
+        tr("Key from {variable}", { variable: inbodyVar }),
+        quietly(async () => {
+          inbody.disabled = true;
+          try {
+            if (
+              (await connect("inbody", prefs.models.inbody)) &&
+              page === "switch"
+            )
+              go("ai");
+          } finally {
+            inbody.disabled = false;
+          }
+        }),
+      );
     const variable = prefs.credentials.openrouter?.env;
     const router =
       variable &&
@@ -379,6 +436,7 @@ const pages = {
         }),
       );
     return [
+      inbody,
       opens("ChatGPT", tr("Uses the plan you already have"), setup("chatgpt")),
       opens(
         tr("On {computer}", { computer: here() }),
@@ -388,7 +446,7 @@ const pages = {
       router,
       opens(
         tr("API key"),
-        tr("OpenAI, Google, OpenRouter, Vercel and more"),
+        tr("InBody AI, OpenAI, Google, OpenRouter and more"),
         setup("key"),
       ),
       opens(
@@ -694,6 +752,15 @@ const pages = {
     ];
   },
   updates() {
+    if (prefs.managedUpdates)
+      return [
+        row(
+          (prefs.corporate ? "Opensky InBody " : "Opensky ") + prefs.version,
+          "",
+          "",
+        ),
+        tip(tr("Updates are managed by your organization.")),
+      ];
     return [
       row("Opensky " + prefs.version, prefs.updateProgress, ""),
       prefs.packaged &&
@@ -920,6 +987,11 @@ function settingsBack() {
 // is being typed and the focused control.
 function applyPrefs(next) {
   prefs = next;
+  if (prefs.corporate && typeof document !== "undefined") {
+    document.title = "Opensky InBody";
+    const icon = document.querySelector("#command img");
+    if (icon) icon.setAttribute("src", "../assets/inbody/icon.svg");
+  }
   input.lang = prefs.language === "auto" ? "" : prefs.language;
   refresh();
   if (

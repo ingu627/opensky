@@ -59,9 +59,9 @@ function entries({
 
 // Where Opensky lives: the menu bar or tray, the Dock or taskbar, or both.
 class Presence {
-  constructor({ state, choose, tr }) {
-    Object.assign(this, { state, choose, tr });
-    this.tip = "Opensky";
+  constructor({ state, choose, tr, corporate = false }) {
+    Object.assign(this, { state, choose, tr, corporate });
+    this.tip = corporate ? "Opensky InBody" : "Opensky";
     ipcMain.on("menu:size", (event, height) => {
       if (event.sender !== this.menu?.webContents) return;
       if (Number.isFinite(height)) this.place(Math.ceil(height));
@@ -74,6 +74,12 @@ class Presence {
       this.menu.hide();
       if (typeof id === "string" && id) this.pick(id);
     });
+  }
+  asset(name) {
+    return path.join(
+      __dirname,
+      this.corporate ? "../assets/inbody/" + name : "../assets/" + name,
+    );
   }
   pick(id) {
     // Only what the menu offered. A page can't ask for anything else.
@@ -111,9 +117,7 @@ class Presence {
       // In particular, a source launch inherits Electron's icon. Use the
       // same full resolution artwork Finder gets from the packaged bundle.
       try {
-        const icon = nativeImage.createFromPath(
-          path.join(__dirname, "../assets/icon.png"),
-        );
+        const icon = nativeImage.createFromPath(this.asset("icon.png"));
         if (!icon.isEmpty()) app.dock.setIcon(icon);
       } catch {
         // Leave Finder's bundled icon and a working menu if setting it failed.
@@ -135,7 +139,7 @@ class Presence {
   }
   createTray() {
     const image = nativeImage
-      .createFromPath(path.join(__dirname, "../assets/tray.png"))
+      .createFromPath(this.asset("tray.png"))
       .resize({ width: 18, height: 18 });
     this.tray = new Tray(image);
     this.tray.setToolTip(this.tip);
@@ -163,8 +167,8 @@ class Presence {
       transparent: true,
       resizable: true,
       show: false,
-      title: "Opensky",
-      icon: path.join(__dirname, "../assets/icon.png"),
+      title: this.corporate ? "Opensky InBody" : "Opensky",
+      icon: this.asset("icon.png"),
       webPreferences: { sandbox: true, contextIsolation: true },
     }));
     anchor.setOpacity(0);
@@ -223,6 +227,7 @@ class Presence {
       const state = this.state();
       menu.webContents.send("menu:items", {
         platform: process.platform,
+        corporate: this.corporate,
         state: state.text,
         kind: state.kind,
         items: entries(state),

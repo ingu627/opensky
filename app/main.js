@@ -66,6 +66,13 @@ const MiniCPM = require("./minicpm");
 const { Vercel, CustomGateway, gatewayModels } = require("./vercel");
 const { DeepSeek, deepseekModels } = require("./deepseek");
 const {
+  InBodyAI,
+  inbodyModels,
+  inbodyQuota,
+  readCodexEnvKey,
+  portal: inbodyPortal,
+} = require("./inbody");
+const {
   ready,
   whisperReady,
   discover,
@@ -251,7 +258,14 @@ const shortcuts = new LocalCommands();
 // actual input and capture, including native Wayland clients.
 // GNOME does the same through its desktop portal.
 const compositor = Boolean(driver.hypr || driver.gnome);
+const corporate = require("../package.json").openskyCorporate || null;
+const inbodyCorporate = corporate?.provider === "inbody";
+const brandName = inbodyCorporate ? "Opensky InBody" : "Opensky";
 const providerEnv = takeProviderEnvironment(process.env);
+if (inbodyCorporate && !providerEnv.APIM_API_KEY) {
+  const codexKey = readCodexEnvKey(process.env);
+  if (codexKey) providerEnv.APIM_API_KEY = codexKey;
+}
 const mac = process.platform === "darwin";
 const windows = process.platform === "win32";
 let bar,
@@ -639,6 +653,7 @@ const guard = new Guard({
     try {
       allowed = await approve(proposal, tr, {
         locale,
+        corporate: inbodyCorporate,
         display: shared(),
         anchor:
           driver.gnome ||
@@ -766,6 +781,7 @@ const permissionState = () =>
   );
 const login = new Login({ app });
 const updates = new Updates({
+  disabled: corporate?.disablePublicUpdates === true,
   tr,
   app,
   shell,
@@ -914,6 +930,8 @@ function settings() {
   return {
     version: app.getVersion(),
     packaged: app.isPackaged,
+    corporate: corporate?.provider === "inbody",
+    managedUpdates: corporate?.disablePublicUpdates === true,
     automaticUpdates: config.automaticUpdates !== false,
     updatesItself: updates.installs(),
     updateProgress,
@@ -1234,6 +1252,8 @@ let routerList;
 handle("models", async () => {
   const id = provider();
   const list = {
+    inbody: async () =>
+      inbodyModels(readKey("inbody", config, safeStorage, providerEnv)),
     openrouter: async () => (routerList = await catalog()),
     trustedrouter: trustedRouterModels,
     vercel: gatewayModels,
@@ -1250,7 +1270,20 @@ handle("models", async () => {
         )
       ).models.filter((m) => m.sees !== false && !m.busy),
   }[id];
-  return list ? (await list()).map((m) => ({ id: m.id })) : [];
+  return list
+    ? (await list()).map((m) => ({
+        id: m.id,
+        ...(typeof m.dailyCallCost === "number" && {
+          dailyCallCost: m.dailyCallCost,
+        }),
+      }))
+    : [];
+});
+handle("quota", async () => {
+  if (provider() !== "inbody") return null;
+  const key = readKey("inbody", config, safeStorage, providerEnv);
+  if (!key) return null;
+  return inbodyQuota(key);
 });
 const openMicrophone = () =>
   shell.openExternal(
@@ -1967,7 +2000,7 @@ function stop(message = "") {
   voice = busy = waiting = holding = false;
   visibility?.cancelFocus?.();
   visibility?.restore(false);
-  presence?.setToolTip("Opensky");
+  presence?.setToolTip(brandName);
   globalShortcut.unregister("Escape");
   ui("reset");
   if (blocked) {
@@ -2018,7 +2051,7 @@ function finish(message, kind = "done") {
   guard.reset(numbers.active, { keepWarm: true });
   restPointer();
   visibility?.restore();
-  presence?.setToolTip(voice ? listeningTip() : "Opensky");
+  presence?.setToolTip(voice ? listeningTip() : brandName);
   disarm();
   voiceHandoff = undefined;
   placed = undefined;
@@ -3218,6 +3251,7 @@ function connect() {
     throw Error("Check your " + serviceName(mode) + " API key.");
   const Client = {
     chatgpt: Subscription,
+    inbody: InBodyAI,
     openai: OpenAI,
     google: Google,
     api: Live,
@@ -3500,6 +3534,7 @@ ipcMain.handle("settings", (event) => {
   if (ours(event)) return settings();
 });
 const links = {
+  inbody: inbodyPortal,
   openai: "https://platform.openai.com/api-keys",
   google: "https://aistudio.google.com/apikey",
   openrouter: "https://openrouter.ai/settings/keys",
@@ -3807,6 +3842,7 @@ async function runBrowser(command) {
           if (!check()) return false;
           const accepted = await approve(browserProposal(control), tr, {
             locale,
+            corporate: inbodyCorporate,
             display: primary(),
             anchor: layout.anchor(),
             globalKeys,
@@ -4342,6 +4378,7 @@ else
         changed: (state) => setup?.send("onDevice", state),
       });
       setup = new Setup({
+        corporate: inbodyCorporate,
         permissions: permissionState,
         transcribe: (audio, signal) =>
           transcribe(audio, fetch, signal, languageCode(config.language), tr),
@@ -4389,7 +4426,12 @@ else
         refreshSettings();
         presence.refresh();
       });
-    presence = new Presence({ state: presenceState, choose, tr });
+    presence = new Presence({
+      state: presenceState,
+      choose,
+      tr,
+      corporate: inbodyCorporate,
+    });
     applyPresence();
     if (!waylandOnly) updates.schedule(config.automaticUpdates);
     // macOS activates the app on its first launch. That must not reveal a

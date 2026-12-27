@@ -19,6 +19,8 @@ let prefs,
   download,
   wave;
 const mac = () => prefs.platform === "darwin";
+const brandIcon = () =>
+  prefs?.corporate ? "../assets/inbody/icon.svg" : "../assets/icon.svg";
 const micOff = () => ["settings", "restricted"].includes(prefs.permissions.mic);
 const here = () =>
   tr(
@@ -183,7 +185,7 @@ const screens = {
     const bar = h(
       ".sample.surface",
       { "aria-hidden": "true" },
-      h("img", { src: "../assets/icon.svg", alt: "" }),
+      h("img", { src: brandIcon(), alt: "" }),
       text,
       canvas,
       mark,
@@ -338,9 +340,81 @@ const screens = {
         "button.way" + (kind ? "." + kind : ""),
         { onclick: () => go(next) },
         badge && h("em", null, badge),
-        draw(icon),
+        typeof icon === "string" ? draw(icon) : icon,
         h("span", null, h("strong", null, title), h("small", null, text)),
       );
+    const cards = prefs.corporate
+      ? [
+          way(
+            "big",
+            h("img.brand-mark", {
+              src: "../assets/inbody/wordmark.svg",
+              alt: "",
+            }),
+            tr("Use InBody AI"),
+            tr("Uses your company AI key. Voice stays on {computer}.", {
+              computer: here(),
+            }),
+            "key",
+            tr("Company AI"),
+          ),
+          way(
+            "",
+            "here",
+            tr("Keep it on {computer}", { computer: here() }),
+            tr("Private and free. One 1.9 GB download."),
+            "local",
+          ),
+          way(
+            "",
+            "chat",
+            tr("Use ChatGPT"),
+            tr(
+              "Sign in with the account you have. Requests count toward your plan.",
+            ),
+            "chatgpt",
+          ),
+          way(
+            "",
+            "server",
+            tr("Connect your own server"),
+            tr("On your network or online, if it’s OpenAI compatible."),
+            "server",
+          ),
+        ]
+      : [
+          way(
+            "big",
+            "chat",
+            tr("Use ChatGPT"),
+            tr(
+              "Sign in with the account you have. Requests count toward your plan.",
+            ),
+            "chatgpt",
+            tr("Best for most people"),
+          ),
+          way(
+            "",
+            "here",
+            tr("Keep it on {computer}", { computer: here() }),
+            tr("Private and free. One 1.9 GB download."),
+            "local",
+          ),
+          way(
+            "",
+            "key",
+            tr("Use an API key"),
+            tr("InBody AI, OpenAI, Google, OpenRouter and more."),
+            "key",
+          ),
+          way(
+            "",
+            "server",
+            tr("Connect your own server"),
+            tr("On your network or online, if it’s OpenAI compatible."),
+            "server",
+          ),
+        ];
     show(
       copy(
         tr("Choose your AI"),
@@ -349,41 +423,7 @@ const screens = {
         ),
         true,
       ),
-      h(
-        ".ways.in.d2",
-        null,
-        way(
-          "big",
-          "chat",
-          tr("Use ChatGPT"),
-          tr(
-            "Sign in with the account you have. Requests count toward your plan.",
-          ),
-          "chatgpt",
-          tr("Best for most people"),
-        ),
-        way(
-          "",
-          "here",
-          tr("Keep it on {computer}", { computer: here() }),
-          tr("Private and free. One 1.9 GB download."),
-          "local",
-        ),
-        way(
-          "",
-          "key",
-          tr("Use an API key"),
-          tr("OpenAI, Google, OpenRouter, Vercel and more."),
-          "key",
-        ),
-        way(
-          "",
-          "server",
-          tr("Connect your own server"),
-          tr("On your network or online, if it’s OpenAI compatible."),
-          "server",
-        ),
-      ),
+      h(".ways.in.d2", null, ...cards),
       foot(
         prefs.configured
           ? primary(
@@ -721,7 +761,35 @@ const screens = {
         ),
       );
     }
+    const inbodyEnv = prefs.credentials?.inbody?.env;
+    const useEnvKey = async (event) => {
+      const button = event?.currentTarget;
+      const request = ++attempt;
+      if (button) button.disabled = true;
+      next.disabled = true;
+      next.textContent = tr("Checking…");
+      try {
+        const saved = await sky.invoke("connect", {
+          connection: "inbody",
+          model: prefs.models.inbody,
+        });
+        if (mine !== token || request !== attempt) return;
+        if (!saved) return read();
+        prefs = saved;
+        after();
+      } catch (error) {
+        if (mine !== token || request !== attempt) return;
+        if (button) button.disabled = false;
+        tag.replaceChildren(h("i.st.no"), tr("Not accepted"));
+        note.replaceChildren(
+          h("p.tip.warn", { role: "alert" }, tr(reason(error))),
+        );
+        next.textContent = tr("Continue");
+        next.disabled = true;
+      }
+    };
     function read() {
+      attempt++;
       const value = field.value.trim();
       // Keys stay hidden once something is there.
       field.type = value ? "password" : "text";
@@ -755,6 +823,25 @@ const screens = {
           ),
         );
       below.replaceChildren(
+        !value &&
+          inbodyEnv &&
+          h(
+            ".from",
+            null,
+            tr("Key from {variable}", { variable: inbodyEnv }),
+            h(
+              ".chips",
+              null,
+              h(
+                "button",
+                { onclick: useEnvKey },
+                tr("Use {variable} from {computer}", {
+                  variable: inbodyEnv,
+                  computer: here(),
+                }),
+              ),
+            ),
+          ),
         h(
           ".from",
           null,
@@ -1186,7 +1273,7 @@ const screens = {
     };
     const keys = prefs.shortcutKeys;
     show(
-      h("img.logo", { src: "../assets/icon.svg", alt: "" }),
+      h("img.logo", { src: brandIcon(), alt: "" }),
       h(
         ".sum.in.d3",
         null,
@@ -1490,6 +1577,7 @@ Promise.all([sky.invoke("settings"), sky.invoke("setup", "begin")]).then(
     prefs = saved;
     setPlatform(prefs.platform);
     setUiLanguage(prefs.locale);
+    if (prefs.corporate) document.title = "Opensky InBody";
     single =
       prefs.onboarded &&
       !!wanted.step &&

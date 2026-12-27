@@ -125,7 +125,7 @@ class Setup {
       fullscreenable: false,
       hasShadow: mac,
       show: false,
-      title: "Opensky",
+      title: this.corporate ? "Opensky InBody" : "Opensky",
       webPreferences: {
         preload: path.join(__dirname, "setup-preload.js"),
         sandbox: true,
@@ -321,7 +321,12 @@ class Setup {
   drag(event) {
     if (event.sender !== this.helper?.webContents) return;
     const icon = nativeImage
-      .createFromPath(path.join(__dirname, "../assets/icon.png"))
+      .createFromPath(
+        path.join(
+          __dirname,
+          this.corporate ? "../assets/inbody/icon.png" : "../assets/icon.png",
+        ),
+      )
       .resize({ width: 74, height: 74 });
     event.sender.startDrag({ file: this.bundle(), icon });
   }

@@ -21,6 +21,11 @@ function frame(image, marker) {
 ipcRenderer.once("proposal", async (_, data) => {
   document.documentElement.lang = data.locale;
   if (data.platform !== "darwin") document.documentElement.classList.add("win");
+  if (data.corporate) {
+    document.title = "Opensky InBody";
+    const logo = document.querySelector("header img");
+    if (logo) logo.src = "../../assets/inbody/icon.svg";
+  }
   for (const key of ["title", "details", "waiting", "how"])
     get(key).textContent = data[key] || "";
   get("details").hidden = !data.details;
