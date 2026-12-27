@@ -34,27 +34,27 @@ InBody 임직원에게 Microsoft Foundry 기반 Azure OpenAI (`codex-via-apim-v1
 
 ## 임직원 원클릭 설치 (`npx`)
 
-Node.js 20 이상이 설치된 macOS/Windows PC에서는 Azure Artifacts(`inbodyai-devops`)에 등록된 **`@ingu627/ai-desktop`** 패키지로 별도 다운로드·압축 해제 없이 **`npx` 한 줄**로 설치할 수 있습니다.
+Node.js 20 이상이 설치된 macOS/Windows PC에서는 Azure Artifacts(`inbodyai-devops`)에 등록된 **`@inbodyai/ai-desktop`** 패키지로 별도 다운로드·압축 해제 없이 **`npx` 한 줄**로 설치할 수 있습니다.
 
 ```bash
 # 1) 최초 1회 ~/.npmrc 에 사내 Azure Artifacts 스코프 등록 (토큰은 개인 환경에서만 관리)
-# @ingu627:registry=https://pkgs.dev.azure.com/inbodyai-devops/_packaging/inbodyai-devops/npm/registry/
+# @inbodyai:registry=https://pkgs.dev.azure.com/inbodyai-devops/_packaging/inbodyai-devops/npm/registry/
 
 # 2) 원클릭 설치 실행
-npx @ingu627/ai-desktop
+npx @inbodyai/ai-desktop
 
 # 또는 사내 배포 URL을 직접 지정
-npx @ingu627/ai-desktop --base-url https://<사내-다운로드-도메인>/downloads/inbody-ai
+npx @inbodyai/ai-desktop --base-url https://<사내-다운로드-도메인>/downloads/inbody-ai
 
 # 또는 빌드된 .tgz / 공유 폴더에서 직접 실행
-npx --package ./dist-inbody/ingu627-ai-desktop-0.9.18.tgz inbody-ai --from ./dist-inbody
+npx --package ./dist-inbody/inbodyai-ai-desktop-0.9.18.tgz inbody-ai --from ./dist-inbody
 
 # 설치 및 키 연동 상태 점검 / 제거
-npx @ingu627/ai-desktop --check
-npx @ingu627/ai-desktop --uninstall
+npx @inbodyai/ai-desktop --check
+npx @inbodyai/ai-desktop --uninstall
 ```
 
-`npx @ingu627/ai-desktop`은 OS/아키텍처(`darwin-arm64`, `darwin-x64`, `win32-x64`, `win32-arm64`)를 자동 판별해 `manifest.json`의 SHA-256 해시를 검증한 뒤 macOS(`/Applications` 또는 `~/Applications`)·Windows(원클릭 NSIS)에 자동 설치하고, 기존 `~/.codex/.env`의 `APIM_API_KEY` 연동까지 한 번에 처리합니다.
+`npx @inbodyai/ai-desktop`은 OS/아키텍처(`darwin-arm64`, `darwin-x64`, `win32-x64`, `win32-arm64`)를 자동 판별해 `manifest.json`의 SHA-256 해시를 검증한 뒤 macOS(`/Applications` 또는 `~/Applications`)·Windows(원클릭 NSIS)에 자동 설치하고, 기존 `~/.codex/.env`의 `APIM_API_KEY` 연동까지 한 번에 처리합니다.
 
 ## 임직원 수동 설치 및 최초 설정
 
@@ -109,7 +109,7 @@ npm run dist:inbody
 
 - **InBody AI 전면 리브랜딩**: 공식 InBody 버건디(`#971B2F`) 배경화면·UI 테마·공식 `InBody` 워드마크, 앱 아이콘(`icon.icns` / `icon.ico` / Dock / 작업 표시줄), 메뉴바·트레이 아이콘(`tray.png`), macOS Retina DMG 배경 및 `InBody AI` 제품명 일괄 적용
 - **독립 앱 ID**: `com.inbody.ai.desktop` (개인용 Opensky `app.opensky.desktop`과 macOS TCC 권한 및 Windows 설치 경로 분리)
-- **`npx` 원클릭 설치 패키지**: [packages/inbody-installer/](../packages/inbody-installer/README.md) (`@ingu627/ai-desktop`, 외부 의존성 0개)가 `dist-inbody/ingu627-ai-desktop-<version>.tgz`로 자동 패키징되며, `manifest.json` 및 `SHA256SUMS.txt`를 함께 생성합니다. Azure DevOps Artifacts(`https://pkgs.dev.azure.com/inbodyai-devops/_packaging/inbodyai-devops/npm/registry/`)에 publish되어 임직원이 `npx @ingu627/ai-desktop` 한 줄로 설치할 수 있습니다.
+- **`npx` 원클릭 설치 패키지**: [packages/inbody-installer/](../packages/inbody-installer/README.md) (`@inbodyai/ai-desktop`, 외부 의존성 0개)가 `dist-inbody/inbodyai-ai-desktop-<version>.tgz`로 자동 패키징되며, `manifest.json` 및 `SHA256SUMS.txt`를 함께 생성합니다. Azure DevOps Artifacts(`https://pkgs.dev.azure.com/inbodyai-devops/_packaging/inbodyai-devops/npm/registry/`)에 publish되어 임직원이 `npx @inbodyai/ai-desktop` 한 줄로 설치할 수 있습니다.
 - **기업용 메타데이터**: `packaging/inbody/config.json`의 `openskyCorporate`가 `app.asar/package.json`에 주입됨
   - 설정 화면에서 **InBody AI**를 기본 권장 옵션으로 배치
   - 업스트림 GitHub(`saadkamal/opensky`) 자동 업데이트 체크 및 덮어쓰기 완전 비활성화

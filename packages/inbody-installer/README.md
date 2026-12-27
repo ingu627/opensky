@@ -1,4 +1,4 @@
-# @ingu627/ai-desktop
+# @inbodyai/ai-desktop
 
 InBody 임직원용 **InBody AI Desktop** 원클릭 설치 CLI입니다. 외부 npm 의존성이 없으며(`node >= 20`) OS/아키텍처를 자동 판별해 SHA-256 검증 후 설치합니다.
 
@@ -9,7 +9,7 @@ InBody 임직원용 **InBody AI Desktop** 원클릭 설치 CLI입니다. 외부 
 `~/.npmrc`에 사내 Azure Artifacts 스코프를 연결합니다(인증 토큰은 Azure Artifacts Credential Provider / `vsts-npm-auth` 또는 Azure CLI 토큰으로 주입).
 
 ```ini
-@ingu627:registry=https://pkgs.dev.azure.com/inbodyai-devops/_packaging/inbodyai-devops/npm/registry/
+@inbodyai:registry=https://pkgs.dev.azure.com/inbodyai-devops/_packaging/inbodyai-devops/npm/registry/
 always-auth=true
 ```
 
@@ -17,19 +17,19 @@ always-auth=true
 
 ```bash
 # 사내 Azure Artifacts에서 바로 실행
-npx @ingu627/ai-desktop
+npx @inbodyai/ai-desktop
 
 # 사내 배포 서버 URL 직접 지정 시
-npx @ingu627/ai-desktop --base-url https://api.weareinbodyai.com/downloads/inbody-ai
+npx @inbodyai/ai-desktop --base-url https://api.weareinbodyai.com/downloads/inbody-ai
 
 # 오프라인/공유폴더 배포 디렉터리(dist-inbody)에서 설치 시
-npx @ingu627/ai-desktop --from /path/to/dist-inbody
+npx @inbodyai/ai-desktop --from /path/to/dist-inbody
 
 # 설치 및 APIM 키 상태 확인
-npx @ingu627/ai-desktop --check
+npx @inbodyai/ai-desktop --check
 
 # 제거
-npx @ingu627/ai-desktop --uninstall
+npx @inbodyai/ai-desktop --uninstall
 ```
 
 ## 동작 방식
