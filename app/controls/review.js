@@ -8,6 +8,7 @@ const {
 } = require("electron");
 const { question } = require("./question");
 const { clickPatch } = require("./map");
+const { INBODY_BRAND, INBODY_THEME } = require("../inbody-theme");
 const { everywhere, onTop } = require("../visibility");
 
 // Compare the same patch of the proposed and current view. This catches a
@@ -470,6 +471,7 @@ function approve(
           ...words,
           locale,
           corporate,
+          ...(corporate && { brand: INBODY_BRAND, theme: INBODY_THEME }),
           picture,
           marker,
           platform: process.platform,

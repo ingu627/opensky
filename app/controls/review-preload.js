@@ -1,5 +1,4 @@
 const { ipcRenderer } = require("electron");
-const { INBODY_BRAND, applyInBodyTheme } = require("../inbody-theme");
 const get = (id) => document.getElementById(id);
 
 ipcRenderer.on("level", (_, level) =>
@@ -23,9 +22,11 @@ ipcRenderer.once("proposal", async (_, data) => {
   document.documentElement.lang = data.locale;
   if (data.platform !== "darwin") document.documentElement.classList.add("win");
   if (data.corporate) {
-    applyInBodyTheme(document);
-    document.title = INBODY_BRAND;
-    const logo = document.querySelector("header img");
+    if (data.theme && document.documentElement.style?.setProperty)
+      for (const [k, v] of Object.entries(data.theme))
+        document.documentElement.style.setProperty(k, v);
+    if (data.brand) document.title = data.brand;
+    const logo = document.querySelector?.("header img");
     if (logo) logo.src = "../../assets/inbody/icon.svg";
   }
   for (const key of ["title", "details", "waiting", "how"])
