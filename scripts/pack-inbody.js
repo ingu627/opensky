@@ -1,12 +1,106 @@
 // Build the InBody corporate Opensky package with an isolated app ID,
 // pre-wired InBody AI defaults, and upstream GitHub auto-updates disabled.
 const { spawnSync } = require("node:child_process");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const asar = require("@electron/asar");
 
 const root = path.join(__dirname, "..");
+
+function sha256File(filePath) {
+  const hash = crypto.createHash("sha256");
+  const fd = fs.openSync(filePath, "r");
+  try {
+    const buf = Buffer.allocUnsafe(1024 * 1024);
+    while (true) {
+      const read = fs.readSync(fd, buf, 0, buf.length, null);
+      if (!read) break;
+      hash.update(read === buf.length ? buf : buf.subarray(0, read));
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+  return hash.digest("hex");
+}
+
+function classifyArtifact(name) {
+  let match = /^InBody-AI-.+-mac-(arm64|x64)\.(zip|dmg)$/i.exec(name);
+  if (match)
+    return {
+      target: `darwin-${match[1].toLowerCase()}`,
+      kind: match[2].toLowerCase(),
+    };
+  match = /^InBody-AI-.+-win-(x64|arm64)-Setup\.exe$/i.exec(name);
+  if (match) return { target: `win32-${match[1].toLowerCase()}`, kind: "exe" };
+  match = /^InBody-AI-.+-win-(x64|arm64)\.zip$/i.exec(name);
+  if (match) return { target: `win32-${match[1].toLowerCase()}`, kind: "zip" };
+  match = /^InBody-AI-.+-linux-(x64)\.(AppImage|tar\.gz)$/i.exec(name);
+  if (match)
+    return {
+      target: `linux-${match[1].toLowerCase()}`,
+      kind: match[2].toLowerCase(),
+    };
+  return null;
+}
+
+function writeReleaseManifest(outputDir, config, version) {
+  if (!fs.existsSync(outputDir)) return null;
+  const artifacts = {};
+  const checksumLines = [];
+  for (const name of fs.readdirSync(outputDir).sort()) {
+    const parsed = classifyArtifact(name);
+    if (!parsed) continue;
+    const full = path.join(outputDir, name);
+    const stat = fs.statSync(full);
+    if (!stat.isFile()) continue;
+    const sha256 = sha256File(full);
+    artifacts[parsed.target] ??= {};
+    artifacts[parsed.target][parsed.kind] = {
+      file: name,
+      sha256,
+      size: stat.size,
+    };
+    checksumLines.push(`${sha256}  ${name}`);
+  }
+  if (!checksumLines.length) return null;
+  const manifest = {
+    product: config.productName || "InBody AI",
+    appId: config.appId,
+    version,
+    generatedAt: new Date().toISOString(),
+    artifacts,
+  };
+  fs.writeFileSync(
+    path.join(outputDir, "manifest.json"),
+    JSON.stringify(manifest, null, 2) + "\n",
+  );
+  fs.writeFileSync(
+    path.join(outputDir, "SHA256SUMS.txt"),
+    checksumLines.join("\n") + "\n",
+  );
+  return manifest;
+}
+
+function packInstallerTarball(outputDir) {
+  const installerDir = path.join(root, "packages/inbody-installer");
+  if (!fs.existsSync(path.join(installerDir, "package.json"))) return "";
+  fs.mkdirSync(outputDir, { recursive: true });
+  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+  const result = spawnSync(npm, ["pack", "--pack-destination", outputDir], {
+    cwd: installerDir,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0)
+    throw Error(
+      `npm pack for @inbody/ai-desktop exited with ${result.status}.`,
+    );
+  const tarball = result.stdout.trim().split(/\r?\n/).at(-1);
+  return tarball ? path.join(outputDir, tarball) : "";
+}
 
 function mergeBuildConfig(baseBuild, overrides) {
   const merged = {
@@ -137,7 +231,24 @@ function runNode(scriptPath, args = []) {
 
 function main(argv = process.argv.slice(2)) {
   const skipServers = argv.includes("--skip-servers");
-  const builderArgs = argv.filter((arg) => arg !== "--skip-servers");
+  const installerOnly = argv.includes("--installer-only");
+  const builderArgs = argv.filter(
+    (arg) => arg !== "--skip-servers" && arg !== "--installer-only",
+  );
+  const pkg = JSON.parse(
+    fs.readFileSync(path.join(root, "package.json"), "utf8"),
+  );
+  const config = buildConfig();
+  const outputDir = path.join(root, config.directories.output);
+
+  if (installerOnly) {
+    const manifest = writeReleaseManifest(outputDir, config, pkg.version);
+    const tgz = packInstallerTarball(outputDir);
+    if (manifest) console.log("Updated manifest.json and SHA256SUMS.txt");
+    if (tgz) console.log("Packed npx installer tarball:", tgz);
+    return;
+  }
+
   if (!skipServers) {
     for (const script of [
       "scripts/whisper.js",
@@ -147,7 +258,6 @@ function main(argv = process.argv.slice(2)) {
       runNode(path.join(root, script));
   }
 
-  const config = buildConfig();
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-inbody-"));
   const tempConfig = path.join(tempDir, "electron-builder.json");
   try {
@@ -160,7 +270,6 @@ function main(argv = process.argv.slice(2)) {
       "never",
       ...builderArgs,
     ]);
-    const outputDir = path.join(root, config.directories.output);
     const verified = verifyCorporatePackage(outputDir, config);
     if (verified)
       console.log(
@@ -169,12 +278,26 @@ function main(argv = process.argv.slice(2)) {
         "at",
         verified.archive,
       );
+    const manifest = writeReleaseManifest(outputDir, config, pkg.version);
+    if (manifest)
+      console.log("Generated release manifest & SHA256SUMS.txt in", outputDir);
+    if (!builderArgs.includes("--dir")) {
+      const tgz = packInstallerTarball(outputDir);
+      if (tgz) console.log("Packed npx installer tarball:", tgz);
+    }
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }
 
-module.exports = { mergeBuildConfig, buildConfig, verifyCorporatePackage };
+module.exports = {
+  mergeBuildConfig,
+  buildConfig,
+  verifyCorporatePackage,
+  classifyArtifact,
+  writeReleaseManifest,
+  packInstallerTarball,
+};
 if (require.main === module) {
   try {
     main();

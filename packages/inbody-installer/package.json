@@ -1,0 +1,25 @@
+{
+  "name": "@inbody/ai-desktop",
+  "version": "0.9.18",
+  "description": "One-command npx installer for InBody AI Desktop (macOS & Windows)",
+  "license": "MIT",
+  "bin": {
+    "inbody-ai": "./bin/inbody-ai.js",
+    "inbody-ai-desktop": "./bin/inbody-ai.js"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "inbody",
+    "inbody-ai",
+    "desktop",
+    "assistant",
+    "installer"
+  ]
+}

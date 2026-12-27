@@ -1,6 +1,6 @@
-# Opensky for InBody (Azure APIM `codex-via-apim-v1`)
+# InBody AI Desktop (Opensky 기반 · Azure APIM `codex-via-apim-v1`)
 
-InBody 임직원에게 Microsoft Foundry 기반 Azure OpenAI (`codex-via-apim-v1`)를 통해 OpenAI Skydive 대안인 **Opensky** 데스크톱 에이전트를 자체 패키징·배포하기 위한 가이드입니다.
+InBody 임직원에게 Microsoft Foundry 기반 Azure OpenAI (`codex-via-apim-v1`)를 통해 OpenAI Skydive 대안인 **InBody AI** 데스크톱 에이전트를 자체 브랜딩·패키징(`npx` 원클릭 설치 포함)하여 배포하기 위한 가이드입니다.
 
 ## 아키텍처 개요
 
@@ -32,11 +32,32 @@ InBody 임직원에게 Microsoft Foundry 기반 Azure OpenAI (`codex-via-apim-v1
 
 그 외 APIM 카탈로그에 등록된 모든 Responses 지원 모델(`gpt-6.2-astra`, `gpt-6.1-sol`, `gpt-6-astra` 등)은 **설정 → 내 AI → 더 많은 모델**에서 실시간 조회하여 선택할 수 있습니다.
 
-## 임직원 설치 및 최초 설정
+## 임직원 원클릭 설치 (`npx`)
+
+Node.js 20 이상이 설치된 macOS/Windows PC에서는 별도 다운로드·압축 해제 없이 **`npx` 한 줄**로 설치할 수 있습니다.
+
+```bash
+# 사내 npm 레지스트리(Azure Artifacts / GitHub Packages)에 @inbody/ai-desktop 배포 후
+npx @inbody/ai-desktop
+
+# 또는 사내 배포 URL을 직접 지정
+npx @inbody/ai-desktop --base-url https://<사내-다운로드-도메인>/downloads/inbody-ai
+
+# 또는 배포된 .tgz / 공유 폴더에서 직접 실행
+npx ./dist-inbody/inbody-ai-desktop-0.9.18.tgz --from ./dist-inbody
+
+# 설치 및 키 연동 상태 점검 / 제거
+npx @inbody/ai-desktop --check
+npx @inbody/ai-desktop --uninstall
+```
+
+`npx @inbody/ai-desktop`은 OS/아키텍처(`darwin-arm64`, `darwin-x64`, `win32-x64`, `win32-arm64`)를 자동 판별해 `manifest.json`의 SHA-256 해시를 검증한 뒤 macOS(`/Applications` 또는 `~/Applications`)·Windows(원클릭 NSIS)에 자동 설치하고, 기존 `~/.codex/.env`의 `APIM_API_KEY` 연동까지 한 번에 처리합니다.
+
+## 임직원 수동 설치 및 최초 설정
 
 ### 1. 이미 사내 Codex를 사용 중인 임직원 (`APIM_API_KEY` 또는 `~/.codex/.env` 보유)
 
-1. 사내 배포 패키지(macOS `.dmg` 또는 Windows `Setup.exe`)를 설치하고 실행합니다.
+1. 사내 배포 패키지(macOS `InBody-AI-<version>-mac-<arch>.dmg` 또는 Windows `InBody-AI-<version>-win-<arch>-Setup.exe`)를 설치하고 실행합니다.
    - macOS는 Finder/Spotlight 실행 시에도 기존 `install_byok.sh`가 저장한 `$CODEX_HOME/.env`(`~/.codex/.env`)의 `APIM_API_KEY`를 메인 프로세스에서 안전하게 자동 감지합니다(심볼릭 링크·비정상 값 무시, 렌더러/자식 프로세스 비노출).
 2. 마이크 권한 및 음성 테스트 단계를 진행합니다(음성은 PC 내부 Whisper에서만 처리됩니다).
 3. **AI 선택** 화면에서 `APIM_API_KEY`가 자동 감지됩니다.
@@ -77,14 +98,15 @@ npm run smoke:inbody
 # 5. 언팩(검증용) 기업 빌드 생성 (dist-inbody/)
 npm run pack:inbody
 
-# 6. 배포용 설치 파일 생성 (macOS: .dmg/.zip, Windows: Setup.exe/.zip)
+# 6. 배포용 설치 파일 + manifest.json + SHA256SUMS.txt + npx 설치 패키지(.tgz) 일괄 생성
 npm run dist:inbody
 ```
 
 빌드 산출물은 `dist-inbody/`에 생성되며 다음 속성이 자동 적용·검증됩니다.
 
-- **InBody 전용 브랜딩**: 공식 InBody 버건디(`#971B2F`) 및 공식 `InBody` 벡터 워드마크를 앱 아이콘(`icon.icns` / `icon.ico` / Dock / 작업 표시줄), 메뉴바·트레이 아이콘(`tray.png`), 커맨드 바, Setup/드래그 헬퍼/승인 창, macOS Retina DMG 배경에 일괄 적용
-- **독립 앱 ID**: `com.inbody.opensky` (개인용 Opensky `app.opensky.desktop`과 macOS TCC 권한 및 Windows 설치 경로 분리)
+- **InBody AI 전면 리브랜딩**: 공식 InBody 버건디(`#971B2F`) 배경화면·UI 테마·공식 `InBody` 워드마크, 앱 아이콘(`icon.icns` / `icon.ico` / Dock / 작업 표시줄), 메뉴바·트레이 아이콘(`tray.png`), macOS Retina DMG 배경 및 `InBody AI` 제품명 일괄 적용
+- **독립 앱 ID**: `com.inbody.ai.desktop` (개인용 Opensky `app.opensky.desktop`과 macOS TCC 권한 및 Windows 설치 경로 분리)
+- **`npx` 원클릭 설치 패키지**: [packages/inbody-installer/](../packages/inbody-installer/README.md) (`@inbody/ai-desktop`, 외부 의존성 0개)가 `dist-inbody/inbody-ai-desktop-<version>.tgz`로 자동 패키징되며, `manifest.json` 및 `SHA256SUMS.txt`를 함께 생성합니다. 사내 Azure DevOps Artifacts(`inbodyai-devops`) 또는 GitHub Packages npm 레지스트리에 publish하면 임직원이 `npx @inbody/ai-desktop` 한 줄로 설치할 수 있습니다.
 - **기업용 메타데이터**: `packaging/inbody/config.json`의 `openskyCorporate`가 `app.asar/package.json`에 주입됨
   - 설정 화면에서 **InBody AI**를 기본 권장 옵션으로 배치
   - 업스트림 GitHub(`saadkamal/opensky`) 자동 업데이트 체크 및 덮어쓰기 완전 비활성화
