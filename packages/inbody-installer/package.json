@@ -1,6 +1,6 @@
 {
   "name": "@inbodyai/ai-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "One-command npx installer for InBody AI Desktop (macOS & Windows)",
   "license": "MIT",
   "bin": {

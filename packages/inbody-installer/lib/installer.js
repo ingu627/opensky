@@ -381,8 +381,12 @@ async function validateApimKey(
     redirect: "error",
     signal: AbortSignal.timeout(8000),
   });
-  if (res.status === 401 || res.status === 403)
-    throw Error("InBody AI 게이트웨이가 이 키를 거부했습니다.");
+  if (res.status === 401)
+    throw Error("InBody AI 게이트웨이가 이 키를 거부했습니다. (HTTP 401)");
+  if (res.status === 403)
+    throw Error(
+      "접근이 차단되었습니다(HTTP 403). 사내 네트워크(VPN) 연결 상태 또는 구독 권한을 확인해 주세요.",
+    );
   if (!res.ok)
     throw Error(`InBody AI 게이트웨이 응답 오류 (HTTP ${res.status})`);
   return true;

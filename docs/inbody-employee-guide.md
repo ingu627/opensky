@@ -106,7 +106,8 @@
 - 음성 인식(Whisper)은 전적으로 본인 PC 내부에서 실행되며 오디오 파일은 외부로 나가지 않습니다.
 - AI 질의 시에는 화면 캡처와 요청 텍스트만 사내 게이트웨이(`api.weareinbodyai.com/codex/openai/v1`, `store: false`)로 전송됩니다.
 
-**Q. `"InBody AI가 이 키를 허용하지 않았습니다"` 오류가 납니다.**
+**Q. `"InBody AI가 이 키를 허용하지 않았습니다"` 또는 `HTTP 403` 오류가 납니다.**
+- AI 호출 API(`api.weareinbodyai.com/codex/openai/v1`)는 사내 네트워크(또는 사내 VPN)에서 접속해야 합니다. 재택/외부망에서는 VPN을 연결한 뒤 다시 시도해 주세요.
 - [developer.weareinbodyai.com](https://developer.weareinbodyai.com)에서 키가 활성화 상태인지, 앞뒤 공백 없이 32자리 16진수 키를 복사했는지 확인하세요.
 
 **Q. 일일 할당량이 초과되면 어떻게 되나요?**

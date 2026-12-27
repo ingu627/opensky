@@ -84,6 +84,8 @@
     <set-header name="x-ms-lease-state" exists-action="delete" />
     <set-header name="x-ms-creation-time" exists-action="delete" />
     <set-header name="x-ms-server-encrypted" exists-action="delete" />
+    <set-header name="x-ms-access-tier" exists-action="delete" />
+    <set-header name="x-ms-access-tier-inferred" exists-action="delete" />
     <set-header name="Server" exists-action="delete" />
     <set-header name="Cache-Control" exists-action="override">
       <value>no-store</value>

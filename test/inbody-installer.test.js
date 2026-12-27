@@ -285,6 +285,13 @@ test("APIM key persistence in ~/.codex/.env preserves other lines and validates 
     /거부/,
   );
 
+  await assert.rejects(
+    installer.validateApimKey(sampleKey, {
+      request: async () => new Response("blocked", { status: 403 }),
+    }),
+    /사내 네트워크|VPN/,
+  );
+
   const parsed = parseArgs([
     "--from",
     dir,
