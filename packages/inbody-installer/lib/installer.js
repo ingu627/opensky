@@ -8,9 +8,10 @@ const PRODUCT_NAME = "InBody AI";
 const APP_BUNDLE = "InBody AI.app";
 const DEFAULT_GATEWAY = "https://api.weareinbodyai.com/codex/openai/v1";
 const PORTAL_URL = "https://developer.weareinbodyai.com";
+const INBODY_DOWNLOAD_ORIGIN = "https://api.weareinbodyai.com";
 const DEFAULT_BASE_URL =
   process.env.INBODY_AI_DOWNLOAD_URL ||
-  "https://inbody-codex-download-pilot.azurewebsites.net/downloads/inbody-ai";
+  `${INBODY_DOWNLOAD_ORIGIN}/downloads/ai-desktop`;
 
 function targetKey(platform = process.platform, arch = process.arch) {
   if (platform === "darwin" && (arch === "arm64" || arch === "x64"))
@@ -104,6 +105,30 @@ function selectArtifact(manifest, key, preferredFormat) {
   throw Error(`${key}용 설치 패키지 포맷을 찾을 수 없습니다.`);
 }
 
+function isInBodyDownloadUrl(raw) {
+  try {
+    const url = new URL(raw);
+    return (
+      url.origin === INBODY_DOWNLOAD_ORIGIN &&
+      url.pathname.startsWith("/downloads/")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function authRequestHeaders(url, accessToken) {
+  if (!accessToken) return {};
+  const parsed = assertSafeUrl(url);
+  const loopback = ["127.0.0.1", "localhost", "::1"].includes(parsed.hostname);
+  if (parsed.origin !== INBODY_DOWNLOAD_ORIGIN && !loopback) {
+    throw Error(
+      `인증 토큰은 허용된 사내 다운로드 호스트(${INBODY_DOWNLOAD_ORIGIN})로만 전송됩니다.`,
+    );
+  }
+  return { Authorization: `Bearer ${accessToken}` };
+}
+
 async function fetchManifest(source, request = fetch) {
   if (source.from) {
     const file = path.join(path.resolve(source.from), "manifest.json");
@@ -116,10 +141,17 @@ async function fetchManifest(source, request = fetch) {
     "manifest.json",
     base.href.endsWith("/") ? base.href : base.href + "/",
   );
+  const headers = authRequestHeaders(manifestUrl.href, source.accessToken);
   const res = await request(manifestUrl.href, {
-    redirect: "follow",
+    headers,
+    redirect: source.accessToken ? "error" : "follow",
     signal: AbortSignal.timeout(15000),
   });
+  if (res.status === 401 || res.status === 403) {
+    throw Error(
+      `사내 인증이 필요합니다 (HTTP ${res.status}). 브라우저에서 InBody 회사 계정으로 로그인하세요.`,
+    );
+  }
   if (!res.ok) {
     throw Error(
       `manifest.json 다운로드 실패 (HTTP ${res.status}): ${manifestUrl.href}`,
@@ -131,13 +163,18 @@ async function fetchManifest(source, request = fetch) {
 async function downloadFile(
   url,
   destPath,
-  { request = fetch, onProgress } = {},
+  { request = fetch, accessToken = "", onProgress } = {},
 ) {
   const safe = assertSafeUrl(url);
+  const headers = authRequestHeaders(safe.href, accessToken);
   const res = await request(safe.href, {
-    redirect: "follow",
+    headers,
+    redirect: accessToken ? "error" : "follow",
     signal: AbortSignal.timeout(300000),
   });
+  if (res.status === 401 || res.status === 403) {
+    throw Error(`패키지 다운로드 인증 실패 (HTTP ${res.status}).`);
+  }
   if (!res.ok)
     throw Error(`패키지 다운로드 실패 (HTTP ${res.status}): ${safe.href}`);
   const total = Number(res.headers.get("content-length")) || 0;
@@ -378,10 +415,13 @@ module.exports = {
   APP_BUNDLE,
   DEFAULT_GATEWAY,
   PORTAL_URL,
+  INBODY_DOWNLOAD_ORIGIN,
   DEFAULT_BASE_URL,
   targetKey,
   assertSafeUrl,
   assertSafeFileName,
+  isInBodyDownloadUrl,
+  authRequestHeaders,
   sha256File,
   verifyChecksum,
   selectArtifact,

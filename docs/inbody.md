@@ -32,29 +32,30 @@ InBody 임직원에게 Microsoft Foundry 기반 Azure OpenAI (`codex-via-apim-v1
 
 그 외 APIM 카탈로그에 등록된 모든 Responses 지원 모델(`gpt-6.2-astra`, `gpt-6.1-sol`, `gpt-6-astra` 등)은 **설정 → 내 AI → 더 많은 모델**에서 실시간 조회하여 선택할 수 있습니다.
 
-## 임직원 원클릭 설치 (`npx`)
+## 임직원 원클릭 설치
 
-Node.js 20 이상이 설치된 macOS/Windows PC에서는 Azure Artifacts(`inbodyai-devops`)에 등록된 **`@inbodyai/ai-desktop`** 패키지로 별도 다운로드·압축 해제 없이 **`npx` 한 줄**로 설치할 수 있습니다.
+- **일반 임직원 가이드**: 비개발자 임직원 배포용 안내서는 [docs/inbody-employee-guide.md](inbody-employee-guide.md)를 그대로 사내 공지·노션·팀즈에 공유할 수 있습니다.
+- **macOS 1줄 설치 (Node.js 불필요)**:
+  ```bash
+  curl -fsSL https://api.weareinbodyai.com/downloads/ai-desktop/install.sh | bash
+  ```
+- **Windows PowerShell 1줄 설치 (Node.js 불필요)**:
+  ```powershell
+  irm https://api.weareinbodyai.com/downloads/ai-desktop/install.ps1 | iex
+  ```
+- **개발자용 `npx` 설치 (Azure Artifacts `@inbodyai/ai-desktop`)**:
+  ```bash
+  # 최초 1회 ~/.npmrc 에 스코프 등록:
+  # @inbodyai:registry=https://pkgs.dev.azure.com/inbodyai-devops/_packaging/inbodyai-devops/npm/registry/
 
-```bash
-# 1) 최초 1회 ~/.npmrc 에 사내 Azure Artifacts 스코프 등록 (토큰은 개인 환경에서만 관리)
-# @inbodyai:registry=https://pkgs.dev.azure.com/inbodyai-devops/_packaging/inbodyai-devops/npm/registry/
+  npx @inbodyai/ai-desktop
+  npx @inbodyai/ai-desktop --check
+  npx @inbodyai/ai-desktop --uninstall
+  ```
 
-# 2) 원클릭 설치 실행
-npx @inbodyai/ai-desktop
+모든 설치 방식은 `https://api.weareinbodyai.com/downloads/ai-desktop/`(Azure Front Door → 전용 APIM API `inbody-ai-desktop-downloads` → Private Blob Storage `ibdchatgptdlpilot/installers/ai-desktop/`)을 통해 InBody Entra 정직원(`acct=0`) 인증과 SHA-256 무결성 검증을 거칩니다.
 
-# 또는 사내 배포 URL을 직접 지정
-npx @inbodyai/ai-desktop --base-url https://<사내-다운로드-도메인>/downloads/inbody-ai
-
-# 또는 빌드된 .tgz / 공유 폴더에서 직접 실행
-npx --package ./dist-inbody/inbodyai-ai-desktop-0.9.18.tgz inbody-ai --from ./dist-inbody
-
-# 설치 및 키 연동 상태 점검 / 제거
-npx @inbodyai/ai-desktop --check
-npx @inbodyai/ai-desktop --uninstall
-```
-
-`npx @inbodyai/ai-desktop`은 OS/아키텍처(`darwin-arm64`, `darwin-x64`, `win32-x64`, `win32-arm64`)를 자동 판별해 `manifest.json`의 SHA-256 해시를 검증한 뒤 macOS(`/Applications` 또는 `~/Applications`)·Windows(원클릭 NSIS)에 자동 설치하고, 기존 `~/.codex/.env`의 `APIM_API_KEY` 연동까지 한 번에 처리합니다.
+> 멀티 OS 자동 빌드·업로드 CI 정의는 [packaging/inbody/azure-pipelines.yml](../packaging/inbody/azure-pipelines.yml)에 포함되어 있습니다.
 
 ## 임직원 수동 설치 및 최초 설정
 

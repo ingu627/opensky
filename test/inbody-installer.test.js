@@ -10,6 +10,7 @@ const { promisify } = require("node:util");
 const execFileAsync = promisify(execFile);
 
 const installer = require("../packages/inbody-installer/lib/installer");
+const entraAuth = require("../packages/inbody-installer/lib/entra-auth");
 const { parseArgs } = require("../packages/inbody-installer/bin/inbody-ai");
 const {
   classifyArtifact,
@@ -47,11 +48,109 @@ test("installer targets, URL validation, and filename safety guards", () => {
   }
 });
 
-test("installer package version stays synced with root package.json", () => {
-  const rootPkg = require("../package.json");
+test("installer package metadata uses @inbodyai scope, valid semver, and zero dependencies", () => {
   const installerPkg = require("../packages/inbody-installer/package.json");
-  assert.equal(installerPkg.version, rootPkg.version);
+  assert.equal(installerPkg.name, "@inbodyai/ai-desktop");
+  assert.match(installerPkg.version, /^\d+\.\d+\.\d+$/);
   assert.equal(installerPkg.dependencies, undefined);
+  assert.equal(
+    installerPkg.publishConfig.registry,
+    "https://pkgs.dev.azure.com/inbodyai-devops/_packaging/inbodyai-devops/npm/registry/",
+  );
+  assert.equal(
+    installer.DEFAULT_BASE_URL,
+    "https://api.weareinbodyai.com/downloads/ai-desktop",
+  );
+});
+
+test("Entra PKCE browser auth verifies state, exchanges S256 verifier, and binds token host", async (t) => {
+  // Host-bound auth refuses sending Bearer tokens to unrelated hosts.
+  assert.equal(
+    installer.isInBodyDownloadUrl(
+      "https://api.weareinbodyai.com/downloads/ai-desktop",
+    ),
+    true,
+  );
+  assert.equal(
+    installer.isInBodyDownloadUrl("https://evil.example.com/downloads/"),
+    false,
+  );
+  assert.deepEqual(
+    installer.authRequestHeaders(
+      "https://api.weareinbodyai.com/downloads/ai-desktop/manifest.json",
+      "tok_abc",
+    ),
+    { Authorization: "Bearer tok_abc" },
+  );
+  assert.throws(
+    () =>
+      installer.authRequestHeaders(
+        "https://evil.example.com/downloads/manifest.json",
+        "tok_abc",
+      ),
+    /허용된 사내 다운로드 호스트/,
+  );
+
+  // Full PKCE OAuth flow against local mock token endpoint.
+  let tokenForm = "";
+  const tokenServer = createServer(async (req, res) => {
+    for await (const chunk of req) tokenForm += chunk;
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify({
+        token_type: "Bearer",
+        access_token: "eyJ0eXAiOiJKV1Qi.sample.token",
+      }),
+    );
+  });
+  tokenServer.listen(0, "127.0.0.1");
+  await once(tokenServer, "listening");
+  t.after(() => tokenServer.close());
+
+  const authority = `http://127.0.0.1:${tokenServer.address().port}`;
+  const got = await entraAuth.acquireEntraToken({
+    authority,
+    open: (authUrl) => {
+      const parsed = new URL(authUrl);
+      assert.equal(
+        parsed.searchParams.get("client_id"),
+        entraAuth.ENTRA_CLIENT_ID,
+      );
+      assert.equal(parsed.searchParams.get("code_challenge_method"), "S256");
+      const redirect = parsed.searchParams.get("redirect_uri");
+      const state = parsed.searchParams.get("state");
+      // First send a mismatched CSRF state (must be ignored/400), then valid callback.
+      fetch(`${redirect}?state=wrong&code=bad`).then(() =>
+        fetch(
+          `${redirect}?state=${encodeURIComponent(state)}&code=valid_code_123`,
+        ),
+      );
+    },
+  });
+  assert.equal(got, "eyJ0eXAiOiJKV1Qi.sample.token");
+  const formParams = new URLSearchParams(tokenForm);
+  assert.equal(formParams.get("code"), "valid_code_123");
+  assert.equal(formParams.get("grant_type"), "authorization_code");
+  assert.ok(formParams.get("code_verifier").length >= 40);
+});
+
+test("standalone macOS install.sh and Windows install.ps1 satisfy syntax and security contracts", async () => {
+  const shPath = path.join(__dirname, "../packaging/inbody/install.sh");
+  const psPath = path.join(__dirname, "../packaging/inbody/install.ps1");
+  const sh = fs.readFileSync(shPath, "utf8");
+  const ps = fs.readFileSync(psPath, "utf8");
+  if (process.platform !== "win32") {
+    await execFileAsync("bash", ["-n", shPath]);
+  }
+  for (const script of [sh, ps]) {
+    assert.match(
+      script,
+      /https:\/\/api\.weareinbodyai\.com\/downloads\/ai-desktop/,
+    );
+    assert.match(script, /e530089f-b183-4f7c-adc8-f130e619920e/);
+    assert.match(script, /Installer\.Download/);
+    assert.match(script, /SHA-?256|sha256/i);
+  }
 });
 
 test("writeReleaseManifest classifies artifacts and verifies SHA-256 end-to-end", async (t) => {

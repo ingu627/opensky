@@ -1,0 +1,98 @@
+# Azure DevOps multi-OS build & release pipeline for InBody AI Desktop.
+# Builds macOS (arm64 + x64) and Windows (x64), runs full checks, merges
+# manifest.json / SHA256SUMS.txt, and uploads to ibdchatgptdlpilot/installers/ai-desktop/.
+trigger: none
+
+variables:
+  NODE_VERSION: "24.x"
+  STORAGE_ACCOUNT: "ibdchatgptdlpilot"
+  STORAGE_CONTAINER: "installers"
+  AZURE_SUBSCRIPTION_SERVICE_CONNECTION: "inbody-ai-azure"
+
+stages:
+  - stage: Build
+    jobs:
+      - job: BuildMacArm64
+        pool:
+          vmImage: macOS-15
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: $(NODE_VERSION)
+          - script: |
+              node scripts/check-lockfile.js
+              npm ci --ignore-scripts
+              npm run check
+              CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist:inbody
+            displayName: Verify and build macOS arm64
+          - publish: dist-inbody
+            artifact: mac-arm64
+
+      - job: BuildWinX64
+        pool:
+          vmImage: windows-latest
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: $(NODE_VERSION)
+          - script: |
+              node scripts/check-lockfile.js
+              npm ci --ignore-scripts
+              npm run check
+              set CSC_IDENTITY_AUTO_DISCOVERY=false
+              npm run dist:inbody
+            displayName: Verify and build Windows x64
+          - publish: dist-inbody
+            artifact: win-x64
+
+  - stage: Release
+    dependsOn: Build
+    jobs:
+      - job: PublishBlobs
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: $(NODE_VERSION)
+          - download: current
+            artifact: mac-arm64
+          - download: current
+            artifact: win-x64
+          - script: |
+              mkdir -p dist-inbody
+              cp "$(Pipeline.Workspace)/mac-arm64"/InBody-AI-* dist-inbody/ || true
+              cp "$(Pipeline.Workspace)/win-x64"/InBody-AI-* dist-inbody/ || true
+              node scripts/pack-inbody.js --installer-only
+            displayName: Merge multi-OS manifest.json & SHA256SUMS.txt
+          - task: AzureCLI@2
+            displayName: Upload release artifacts and launchers to Azure Blob Storage
+            inputs:
+              azureSubscription: $(AZURE_SUBSCRIPTION_SERVICE_CONNECTION)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                VERSION=$(node -p "require('./package.json').version")
+                for f in dist-inbody/InBody-AI-* dist-inbody/manifest.json dist-inbody/SHA256SUMS.txt; do
+                  [ -f "$f" ] || continue
+                  az storage blob upload \
+                    --account-name "$(STORAGE_ACCOUNT)" \
+                    --container-name "$(STORAGE_CONTAINER)" \
+                    --name "ai-desktop/${VERSION}/$(basename "$f")" \
+                    --file "$f" \
+                    --auth-mode login \
+                    --overwrite
+                done
+                az storage blob upload \
+                  --account-name "$(STORAGE_ACCOUNT)" \
+                  --container-name "$(STORAGE_CONTAINER)" \
+                  --name "ai-desktop/launchers/${VERSION}/install.sh" \
+                  --file packaging/inbody/install.sh \
+                  --auth-mode login --overwrite
+                az storage blob upload \
+                  --account-name "$(STORAGE_ACCOUNT)" \
+                  --container-name "$(STORAGE_CONTAINER)" \
+                  --name "ai-desktop/launchers/${VERSION}/install.ps1" \
+                  --file packaging/inbody/install.ps1 \
+                  --auth-mode login --overwrite

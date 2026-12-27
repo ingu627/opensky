@@ -10,6 +10,7 @@ const {
   PORTAL_URL,
   DEFAULT_BASE_URL,
   targetKey,
+  isInBodyDownloadUrl,
   verifyChecksum,
   selectArtifact,
   fetchManifest,
@@ -21,6 +22,7 @@ const {
   validateApimKey,
   findInstalledApp,
 } = require("../lib/installer");
+const { acquireEntraToken } = require("../lib/entra-auth");
 
 function parseArgs(argv) {
   const opts = {
@@ -238,9 +240,27 @@ async function main(argv = process.argv.slice(2)) {
         console.log("✓ SHA-256 무결성 검증 통과");
       }
     } else {
+      const baseUrl = opts.baseUrl || DEFAULT_BASE_URL;
+      let accessToken = "";
+      if (!opts.from && isInBodyDownloadUrl(baseUrl)) {
+        accessToken = (process.env.INBODY_INSTALLER_TOKEN || "").trim();
+        delete process.env.INBODY_INSTALLER_TOKEN;
+        if (!accessToken) {
+          console.log(
+            "브라우저에서 InBody 회사 계정(Microsoft 365)으로 로그인하세요...",
+          );
+          accessToken = await acquireEntraToken({
+            onPrompt: (url) => {
+              if (!process.stdout.isTTY) console.log("로그인 URL:", url);
+            },
+          });
+          console.log("✓ InBody 사내 인증 완료");
+        }
+      }
       const manifest = await fetchManifest({
         from: opts.from,
-        baseUrl: opts.baseUrl || DEFAULT_BASE_URL,
+        baseUrl,
+        accessToken,
       });
       const artifact = selectArtifact(manifest, key, opts.format);
       console.log(
@@ -253,7 +273,7 @@ async function main(argv = process.argv.slice(2)) {
               target: key,
               version: manifest.version,
               artifact,
-              source: opts.from || opts.baseUrl || DEFAULT_BASE_URL,
+              source: opts.from || baseUrl,
             },
             null,
             2,
@@ -268,13 +288,13 @@ async function main(argv = process.argv.slice(2)) {
       } else {
         tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "inbody-ai-dl-"));
         artifactPath = path.join(tempDir, artifact.file);
-        const base = opts.baseUrl || DEFAULT_BASE_URL;
         const url = new URL(
           artifact.file,
-          base.endsWith("/") ? base : base + "/",
+          baseUrl.endsWith("/") ? baseUrl : baseUrl + "/",
         ).href;
         let lastPct = -1;
         await downloadFile(url, artifactPath, {
+          accessToken,
           onProgress: (done, total) => {
             if (!total || !process.stdout.isTTY) return;
             const pct = Math.min(100, Math.floor((done / total) * 100));
@@ -287,6 +307,7 @@ async function main(argv = process.argv.slice(2)) {
         if (process.stdout.isTTY)
           process.stdout.write("\r다운로드 완료!     \n");
       }
+      accessToken = "";
       if (artifact.sha256) {
         verifyChecksum(artifactPath, artifact.sha256);
         console.log("✓ SHA-256 무결성 검증 통과");
