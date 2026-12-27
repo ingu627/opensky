@@ -1,0 +1,133 @@
+<policies>
+  <inbound>
+    <base />
+    <set-variable name="releaseVersion" value="0.9.18" />
+    <set-variable name="artifactName" value="@(context.Request.MatchedParameters.GetValueOrDefault(&quot;artifact&quot;, &quot;&quot;))" />
+    <set-variable name="isBootstrap" value="@(context.Operation.Id == &quot;start-unix&quot; || context.Operation.Id == &quot;start-windows&quot;)" />
+    <set-variable name="blobRelPath" value="@{
+      var ver = (string)context.Variables[&quot;releaseVersion&quot;];
+      switch (context.Operation.Id) {
+        case &quot;start-unix&quot;: return &quot;/launchers/&quot; + ver + &quot;/install.sh&quot;;
+        case &quot;start-windows&quot;: return &quot;/launchers/&quot; + ver + &quot;/install.ps1&quot;;
+        case &quot;get-manifest&quot;: return &quot;/&quot; + ver + &quot;/manifest.json&quot;;
+        case &quot;get-checksums&quot;: return &quot;/&quot; + ver + &quot;/SHA256SUMS.txt&quot;;
+        case &quot;download-artifact&quot;: {
+          var art = (string)context.Variables[&quot;artifactName&quot;];
+          if (System.Text.RegularExpressions.Regex.IsMatch(art, @&quot;^InBody-AI-[0-9]+\.[0-9]+\.[0-9]+-(?:mac-(?:arm64|x64)\.(?:zip|dmg)|win-(?:x64|arm64)(?:-Setup\.exe|\.zip)|linux-x64\.(?:AppImage|tar\.gz))$&quot;)) {
+            return &quot;/&quot; + ver + &quot;/&quot; + art;
+          }
+          return &quot;&quot;;
+        }
+        default: return &quot;&quot;;
+      }
+    }" />
+    <choose>
+      <when condition="@((string)context.Variables[&quot;blobRelPath&quot;] == &quot;&quot;)">
+        <return-response>
+          <set-status code="404" reason="Not Found" />
+          <set-header name="Cache-Control" exists-action="override">
+            <value>no-store</value>
+          </set-header>
+        </return-response>
+      </when>
+    </choose>
+    <choose>
+      <when condition="@(!(bool)context.Variables[&quot;isBootstrap&quot;])">
+        <validate-azure-ad-token tenant-id="547afe76-db4a-45d9-9af8-c970051a4c7d" header-name="Authorization" failed-validation-httpcode="401" failed-validation-error-message="An InBody Entra member installer access token is required.">
+          <client-application-ids>
+            <application-id>e530089f-b183-4f7c-adc8-f130e619920e</application-id>
+          </client-application-ids>
+          <audiences>
+            <audience>460fda2b-e82c-453b-af09-b2257ff9cd4e</audience>
+          </audiences>
+          <required-claims>
+            <claim name="tid">
+              <value>547afe76-db4a-45d9-9af8-c970051a4c7d</value>
+            </claim>
+            <claim name="scp" separator=" ">
+              <value>Installer.Download</value>
+            </claim>
+            <claim name="acct">
+              <value>0</value>
+            </claim>
+          </required-claims>
+        </validate-azure-ad-token>
+      </when>
+    </choose>
+    <!-- Strip client credentials and conditional headers before proxying to Private Blob Storage. -->
+    <set-header name="Authorization" exists-action="delete" />
+    <set-header name="Cookie" exists-action="delete" />
+    <set-header name="api-key" exists-action="delete" />
+    <set-header name="Ocp-Apim-Subscription-Key" exists-action="delete" />
+    <set-header name="X-Azure-FDID" exists-action="delete" />
+    <set-header name="Range" exists-action="delete" />
+    <set-header name="If-Match" exists-action="delete" />
+    <set-header name="If-None-Match" exists-action="delete" />
+    <set-header name="If-Modified-Since" exists-action="delete" />
+    <set-header name="x-ms-version" exists-action="override">
+      <value>2023-11-03</value>
+    </set-header>
+    <set-backend-service base-url="https://ibdchatgptdlpilot.blob.core.windows.net/installers/ai-desktop" />
+    <rewrite-uri template="@((string)context.Variables[&quot;blobRelPath&quot;])" copy-unmatched-params="false" />
+    <authentication-managed-identity resource="https://storage.azure.com/" />
+  </inbound>
+  <backend>
+    <!-- Stream large desktop installers directly without APIM response buffering. -->
+    <forward-request timeout="300" buffer-response="false" follow-redirects="false" />
+  </backend>
+  <outbound>
+    <base />
+    <set-header name="x-ms-request-id" exists-action="delete" />
+    <set-header name="x-ms-version" exists-action="delete" />
+    <set-header name="x-ms-blob-type" exists-action="delete" />
+    <set-header name="x-ms-lease-status" exists-action="delete" />
+    <set-header name="x-ms-lease-state" exists-action="delete" />
+    <set-header name="x-ms-creation-time" exists-action="delete" />
+    <set-header name="x-ms-server-encrypted" exists-action="delete" />
+    <set-header name="Server" exists-action="delete" />
+    <set-header name="Cache-Control" exists-action="override">
+      <value>no-store</value>
+    </set-header>
+    <set-header name="X-Content-Type-Options" exists-action="override">
+      <value>nosniff</value>
+    </set-header>
+    <set-header name="X-InBody-Installer-Delivery" exists-action="override">
+      <value>apim-stream</value>
+    </set-header>
+    <choose>
+      <when condition="@(context.Response.StatusCode != 200)">
+        <set-status code="@(context.Response.StatusCode == 404 ? 404 : 503)" reason="@(context.Response.StatusCode == 404 ? &quot;Not Found&quot; : &quot;Service Unavailable&quot;)" />
+        <set-header name="Content-Type" exists-action="override">
+          <value>text/plain; charset=utf-8</value>
+        </set-header>
+        <set-body>Installer file unavailable. Contact InBody IT.</set-body>
+      </when>
+      <when condition="@((bool)context.Variables[&quot;isBootstrap&quot;] || context.Operation.Id == &quot;get-checksums&quot;)">
+        <set-header name="Content-Type" exists-action="override">
+          <value>text/plain; charset=utf-8</value>
+        </set-header>
+        <set-header name="Content-Disposition" exists-action="delete" />
+      </when>
+      <when condition="@(context.Operation.Id == &quot;get-manifest&quot;)">
+        <set-header name="Content-Type" exists-action="override">
+          <value>application/json; charset=utf-8</value>
+        </set-header>
+        <set-header name="Content-Disposition" exists-action="delete" />
+      </when>
+      <otherwise>
+        <set-header name="Content-Type" exists-action="override">
+          <value>@(((string)context.Variables["artifactName"]).EndsWith(".zip") ? "application/zip" : "application/octet-stream")</value>
+        </set-header>
+        <set-header name="Content-Disposition" exists-action="override">
+          <value>@("attachment; filename=" + (string)context.Variables["artifactName"])</value>
+        </set-header>
+      </otherwise>
+    </choose>
+  </outbound>
+  <on-error>
+    <base />
+    <set-header name="Cache-Control" exists-action="override">
+      <value>no-store</value>
+    </set-header>
+  </on-error>
+</policies>
