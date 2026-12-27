@@ -33,6 +33,7 @@ const {
 const { Updates } = require("../app/updates");
 const { trouble } = require("../app/trouble");
 const { translate } = require("../app/i18n");
+const { INBODY_BRAND, INBODY_THEME } = require("../app/inbody-theme");
 const { selectProvider } = require("../app/headless/cli");
 const ai = require("../app/ai");
 const {
@@ -606,13 +607,14 @@ test("InBody corporate builder config isolates appId, disables public publish an
     fs.readFileSync(path.join(__dirname, "../package.json"), "utf8"),
   );
   const config = buildConfig();
-  assert.equal(config.appId, "com.inbody.opensky");
+  assert.equal(config.appId, "com.inbody.ai.desktop");
+  assert.equal(config.productName, "InBody AI");
   assert.notEqual(config.appId, pkg.build.appId);
   assert.equal(config.icon, "assets/inbody/icon.png");
   assert.equal(config.mac.icon, "assets/inbody/icon.png");
   assert.equal(config.dmg.background, "packaging/inbody/dmg-background.png");
   assert.equal(config.win.icon, "packaging/inbody/icon.ico");
-  assert.equal(config.nsis.shortcutName, "Opensky InBody");
+  assert.equal(config.nsis.shortcutName, "InBody AI");
   assert.equal(config.publish, undefined);
   assert.equal(config.directories.output, "dist-inbody");
   assert.equal(config.afterPack, "./scripts/verify-package.js");
@@ -628,7 +630,7 @@ test("InBody corporate builder config isolates appId, disables public publish an
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const src = path.join(dir, "src");
   const out = path.join(dir, "out");
-  const contents = path.join(out, "mac-arm64", "Opensky.app", "Contents");
+  const contents = path.join(out, "mac-arm64", "InBody AI.app", "Contents");
   const resources = path.join(contents, "Resources");
   fs.mkdirSync(path.join(src, "assets", "inbody"), { recursive: true });
   fs.mkdirSync(resources, { recursive: true });
@@ -639,13 +641,14 @@ test("InBody corporate builder config isolates appId, disables public publish an
     path.join(src, "package.json"),
     JSON.stringify({
       name: "opensky",
+      productName: "InBody AI",
       version: pkg.version,
       openskyCorporate: config.extraMetadata.openskyCorporate,
     }),
   );
   fs.writeFileSync(
     path.join(contents, "Info.plist"),
-    `<dict><key>CFBundleIdentifier</key><string>${config.appId}</string><key>CFBundleDisplayName</key><string>Opensky InBody</string></dict>`,
+    `<dict><key>CFBundleIdentifier</key><string>${config.appId}</string><key>CFBundleDisplayName</key><string>InBody AI</string></dict>`,
   );
   const archive = path.join(resources, "app.asar");
   await asar.createPackage(src, archive);
@@ -756,7 +759,7 @@ test("InBody corporate Presence switches Dock, tray, taskbar and menu branding",
   await presence.apply("both");
   assert.match(dockIcon.file, /assets[\\/]inbody[\\/]icon\.png$/);
   assert.match(trayIcon.file, /assets[\\/]inbody[\\/]tray\.png$/);
-  assert.equal(tooltip, "Opensky InBody");
+  assert.equal(tooltip, "InBody AI");
 
   presence.createMenu = () => {
     presence.menu = {
@@ -808,4 +811,57 @@ test("InBody corporate visual assets match required dimensions and formats", () 
   assert.equal(ico.readUInt16LE(0), 0);
   assert.equal(ico.readUInt16LE(2), 1);
   assert.equal(ico.readUInt16LE(4), 7);
+});
+
+test("InBody corporate theme passes every WCAG contrast rule and replaces Opensky brand text", () => {
+  const tokens = JSON.parse(
+    fs.readFileSync(path.join(__dirname, "../design/tokens.json"), "utf8"),
+  );
+  const parse = (name) => {
+    const raw = INBODY_THEME[`--color-${name}`] || tokens.color[name].$value;
+    const [r, g, b, a = 255] = raw
+      .slice(1)
+      .match(/../g)
+      .map((n) => parseInt(n, 16));
+    return { rgb: [r, g, b], alpha: a / 255 };
+  };
+  const lum = ([r, g, b]) =>
+    [r, g, b]
+      .map((n) => n / 255)
+      .map((n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, n, i) => sum + n * [0.2126, 0.7152, 0.0722][i], 0);
+  const over = ({ rgb, alpha }, below) =>
+    rgb.map((n, i) => n * alpha + below[i] * (1 - alpha));
+
+  for (const [text, background, least] of tokens.contrast.pairs) {
+    for (const behind of [
+      [255, 255, 255],
+      [0, 0, 0],
+    ]) {
+      const back = over(parse(background), behind);
+      const [low, high] = [lum(over(parse(text), back)), lum(back)].sort(
+        (a, b) => a - b,
+      );
+      const ratio = (high + 0.05) / (low + 0.05);
+      assert.ok(
+        ratio >= least,
+        `InBody theme ${text} on ${background} is ${ratio.toFixed(2)}:1 (needs ${least}:1)`,
+      );
+    }
+  }
+
+  assert.equal(
+    translate("ko", "Ask Opensky…", undefined, INBODY_BRAND),
+    "InBody AI에 요청하세요…",
+  );
+  assert.equal(
+    translate("ko", "Opensky is ready", undefined, INBODY_BRAND),
+    "InBody AI가 준비되었습니다",
+  );
+  assert.equal(
+    translate("en", "Set up Opensky", undefined, INBODY_BRAND),
+    "Set up InBody AI",
+  );
+  // Default brand stays untouched for upstream users.
+  assert.equal(translate("ko", "Ask Opensky…"), "Opensky에 요청하세요…");
 });

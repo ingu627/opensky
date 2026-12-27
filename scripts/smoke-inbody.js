@@ -65,9 +65,9 @@ process.env.OPENSKY_WHISPER_PORT = "8179";
 
 const shotDir = process.env.OPENSKY_INBODY_SHOTS || "";
 if (shotDir) fs.mkdirSync(shotDir, { recursive: true });
-async function snap(win, name) {
+async function snap(win, name, delayMs = 350) {
   if (!shotDir) return;
-  await wait(350);
+  await wait(delayMs);
   const img = await win.webContents.capturePage();
   fs.writeFileSync(path.join(shotDir, name + ".png"), img.toPNG());
 }
@@ -254,7 +254,21 @@ async function runSmoke() {
       "Dock icon must use assets/inbody/icon.png in corporate builds",
     );
   }
-  assert.equal(await runSetup("document.title"), "Opensky InBody");
+  assert.equal(await runSetup("document.title"), "InBody AI");
+  assert.equal(
+    await runSetup(
+      'getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim()',
+    ),
+    "#971b2f",
+  );
+  assert(
+    await runSetup('view.textContent.includes("InBody AI 설정하기")'),
+    "Welcome screen should show InBody AI brand name",
+  );
+  assert(
+    !(await runSetup('view.textContent.includes("Opensky")')),
+    "Welcome screen must not leak Opensky brand name",
+  );
   assert.match(
     await runSetup('view.querySelector(".sample img")?.getAttribute("src")'),
     /assets\/inbody\/icon\.svg$/,
@@ -352,21 +366,39 @@ async function runSmoke() {
     "InBody 32-hex key recognition, validation and encryption passed",
   );
 
-  // 2c. Ready screen renders the large InBody icon above the clouds.
+  // 2c. Ready screen renders the large InBody icon above burgundy-rose clouds.
   await runSetup('go("ready")');
   await until(() => runSetup('step === "ready"'), "ready screen");
   assert.match(
     await runSetup('view.querySelector("img.logo")?.getAttribute("src")'),
     /assets\/inbody\/icon\.svg$/,
   );
-  await snap(setupWin, "04-setup-ready");
+  assert(
+    await runSetup('view.textContent.includes("InBody AI가 준비되었습니다")'),
+    "Ready screen should use InBody AI brand name",
+  );
+  assert(
+    !(await runSetup('view.textContent.includes("Opensky")')),
+    "Ready screen must not leak Opensky brand name",
+  );
+  await snap(setupWin, "04-setup-ready", 1500);
 
   // 3. Finish setup and verify Bar icon, Settings -> Your AI quota, More models & Managed Updates.
   await runSetup('setTimeout(() => sky.invoke("setup", "finish")); 0');
   await until(() => !find("setup"), "setup window to close");
   await until(() => barWin.isVisible(), "bar after setup finish");
 
-  assert.equal(await runBar("document.title"), "Opensky InBody");
+  assert.equal(await runBar("document.title"), "InBody AI");
+  assert.equal(
+    await runBar('document.getElementById("prompt").placeholder'),
+    "InBody AI에 요청하세요…",
+  );
+  assert.equal(
+    await runBar(
+      'getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim()',
+    ),
+    "#971b2f",
+  );
   assert.match(
     await runBar('document.querySelector("#command img")?.getAttribute("src")'),
     /assets\/inbody\/icon\.svg$/,
@@ -404,8 +436,12 @@ async function runSmoke() {
     "managed updates message in Korean",
   );
   assert(
-    await runBar('$("settings").textContent.includes("Opensky InBody")'),
+    await runBar('$("settings").textContent.includes("InBody AI")'),
     "corporate brand name should appear in Updates",
+  );
+  assert(
+    !(await runBar('$("settings").textContent.includes("Opensky")')),
+    "Updates page must not leak Opensky brand name",
   );
   assert.equal(
     await runBar('!!$("settings").querySelector("[role=switch]")'),

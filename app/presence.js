@@ -61,7 +61,7 @@ function entries({
 class Presence {
   constructor({ state, choose, tr, corporate = false }) {
     Object.assign(this, { state, choose, tr, corporate });
-    this.tip = corporate ? "Opensky InBody" : "Opensky";
+    this.tip = corporate ? "InBody AI" : "Opensky";
     ipcMain.on("menu:size", (event, height) => {
       if (event.sender !== this.menu?.webContents) return;
       if (Number.isFinite(height)) this.place(Math.ceil(height));
@@ -167,7 +167,7 @@ class Presence {
       transparent: true,
       resizable: true,
       show: false,
-      title: this.corporate ? "Opensky InBody" : "Opensky",
+      title: this.corporate ? "InBody AI" : "Opensky",
       icon: this.asset("icon.png"),
       webPreferences: { sandbox: true, contextIsolation: true },
     }));

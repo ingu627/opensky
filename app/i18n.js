@@ -3255,11 +3255,15 @@ function language(locale) {
     : "zh-Hans";
 }
 
-function translate(locale, text, values = {}) {
+let uiBrand = "Opensky";
+
+function translate(locale, text, values = {}, brand = uiBrand) {
   if (typeof text !== "string") return text;
   const messages = translations[locale];
-  const message =
+  let message =
     messages && Object.hasOwn(messages, text) ? messages[text] : text;
+  if (brand && brand !== "Opensky")
+    message = message.replaceAll("Opensky", brand);
   return message.replace(/\{([a-z]+)\}/g, (token, key) =>
     Object.hasOwn(values, key) ? String(values[key]) : token,
   );
@@ -3267,14 +3271,14 @@ function translate(locale, text, values = {}) {
 
 // Runs once on the shipped HTML, before provider data or model replies arrive.
 // Text nodes are replaced without touching HTML, controls, or command values.
-function translateDocument(doc, locale) {
+function translateDocument(doc, locale, brand = uiBrand) {
   doc.documentElement.lang = locale;
-  if (!Object.hasOwn(translations, locale)) return;
+  if (!Object.hasOwn(translations, locale) && brand === "Opensky") return;
   const nodes = doc.createTreeWalker(doc.body, 4);
   for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
     if (node.parentElement?.closest("script, style")) continue;
     const key = node.data.trim().replace(/\s+/g, " ");
-    const value = translate(locale, key);
+    const value = translate(locale, key, undefined, brand);
     if (value !== key) node.data = value;
   }
   const attrs = ["title", "aria-label", "placeholder", "label"];
@@ -3285,7 +3289,7 @@ function translateDocument(doc, locale) {
       if (element.hasAttribute(attr))
         element.setAttribute(
           attr,
-          translate(locale, element.getAttribute(attr)),
+          translate(locale, element.getAttribute(attr), undefined, brand),
         );
     }
   }
@@ -3294,6 +3298,11 @@ function translateDocument(doc, locale) {
 let uiLanguage = "en";
 function tr(text, values) {
   return translate(uiLanguage, text, values);
+}
+
+function setUiBrand(brand) {
+  uiBrand =
+    typeof brand === "string" && brand.trim() ? brand.trim() : "Opensky";
 }
 
 function setUiLanguage(locale) {
@@ -3306,6 +3315,7 @@ if (typeof module !== "undefined")
     language,
     translate,
     translateDocument,
+    setUiBrand,
     tables: {
       ko: korean,
       "zh-Hans": simplifiedChinese,

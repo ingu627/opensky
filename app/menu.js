@@ -2,9 +2,11 @@
 const menu = document.getElementById("menu");
 menuBridge.items(({ platform, corporate, state, kind, items }) => {
   setPlatform(platform);
-  const brand = corporate ? "Opensky InBody" : "Opensky";
+  const brand = corporate ? INBODY_BRAND : "Opensky";
   const icon = corporate ? "../assets/inbody/icon.svg" : "../assets/icon.svg";
+  if (corporate) applyInBodyTheme(document);
   document.title = brand;
+  menu.setAttribute("aria-label", brand);
   menu.replaceChildren(
     h(
       "header",

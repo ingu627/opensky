@@ -1,7 +1,8 @@
 {
-  "appId": "com.inbody.opensky",
+  "appId": "com.inbody.ai.desktop",
+  "productName": "InBody AI",
   "icon": "assets/inbody/icon.png",
-  "artifactName": "Opensky-InBody-${version}-${os}-${arch}.${ext}",
+  "artifactName": "InBody-AI-${version}-${os}-${arch}.${ext}",
   "directories": {
     "output": "dist-inbody"
   },
@@ -9,12 +10,12 @@
   "mac": {
     "icon": "assets/inbody/icon.png",
     "extendInfo": {
-      "CFBundleDisplayName": "Opensky InBody",
-      "NSMicrophoneUsageDescription": "Opensky listens while voice control is active."
+      "CFBundleDisplayName": "InBody AI",
+      "NSMicrophoneUsageDescription": "InBody AI listens while voice control is active."
     }
   },
   "dmg": {
-    "title": "Opensky InBody ${version}",
+    "title": "InBody AI ${version}",
     "icon": "assets/inbody/icon.png",
     "iconSize": 88,
     "background": "packaging/inbody/dmg-background.png",
@@ -40,18 +41,20 @@
     "icon": "packaging/inbody/icon.ico"
   },
   "nsis": {
-    "artifactName": "Opensky-InBody-${version}-win-${arch}-Setup.exe",
+    "artifactName": "InBody-AI-${version}-win-${arch}-Setup.exe",
     "installerIcon": "packaging/inbody/icon.ico",
     "uninstallerIcon": "packaging/inbody/icon.ico",
     "installerHeaderIcon": "packaging/inbody/icon.ico",
-    "shortcutName": "Opensky InBody",
-    "uninstallDisplayName": "Opensky InBody"
+    "shortcutName": "InBody AI",
+    "uninstallDisplayName": "InBody AI"
   },
   "linux": {
     "icon": "assets/inbody/icon.png"
   },
   "extraMetadata": {
+    "productName": "InBody AI",
     "openskyCorporate": {
+      "brand": "InBody AI",
       "provider": "inbody",
       "gateway": "https://api.weareinbodyai.com/codex/openai/v1",
       "disablePublicUpdates": true

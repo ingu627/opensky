@@ -1,4 +1,5 @@
 const { ipcRenderer } = require("electron");
+const { INBODY_BRAND, applyInBodyTheme } = require("../inbody-theme");
 const get = (id) => document.getElementById(id);
 
 ipcRenderer.on("level", (_, level) =>
@@ -22,7 +23,8 @@ ipcRenderer.once("proposal", async (_, data) => {
   document.documentElement.lang = data.locale;
   if (data.platform !== "darwin") document.documentElement.classList.add("win");
   if (data.corporate) {
-    document.title = "Opensky InBody";
+    applyInBodyTheme(document);
+    document.title = INBODY_BRAND;
     const logo = document.querySelector("header img");
     if (logo) logo.src = "../../assets/inbody/icon.svg";
   }

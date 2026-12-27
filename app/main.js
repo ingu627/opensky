@@ -194,7 +194,7 @@ const {
 const { typeLiterally } = require("./input-method");
 const { idleSince } = require("./idle");
 const { x11Idle } = require("./x11-idle");
-const { language, translate } = require("./i18n");
+const { language, translate, setUiBrand } = require("./i18n");
 // By default, each address of a server gets a quarter of a second to answer. On
 // a slow or busy line none of them makes it, and every download and request
 // fails, however often someone tries.
@@ -260,7 +260,8 @@ const shortcuts = new LocalCommands();
 const compositor = Boolean(driver.hypr || driver.gnome);
 const corporate = require("../package.json").openskyCorporate || null;
 const inbodyCorporate = corporate?.provider === "inbody";
-const brandName = inbodyCorporate ? "Opensky InBody" : "Opensky";
+const brandName = inbodyCorporate ? "InBody AI" : "Opensky";
+if (inbodyCorporate) setUiBrand(brandName);
 const providerEnv = takeProviderEnvironment(process.env);
 if (inbodyCorporate && !providerEnv.APIM_API_KEY) {
   const codexKey = readCodexEnvKey(process.env);

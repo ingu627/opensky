@@ -47,6 +47,11 @@ new ResizeObserver(() =>
 ).observe(document.body);
 sky.invoke("settings").then(async (prefs) => {
   setPlatform(prefs.platform);
+  if (prefs.corporate) {
+    setUiBrand(INBODY_BRAND);
+    applyInBodyTheme(document);
+    document.title = INBODY_BRAND;
+  }
   setUiLanguage(prefs.locale);
   guide(await sky.invoke("setup", "card"));
 });

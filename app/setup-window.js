@@ -125,7 +125,7 @@ class Setup {
       fullscreenable: false,
       hasShadow: mac,
       show: false,
-      title: this.corporate ? "Opensky InBody" : "Opensky",
+      title: this.corporate ? "InBody AI" : "Opensky",
       webPreferences: {
         preload: path.join(__dirname, "setup-preload.js"),
         sandbox: true,

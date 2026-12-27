@@ -24,11 +24,13 @@ sky.invoke("setup", "helperKind").then(async (now) => {
   kind = now;
   const prefs = await sky.invoke("settings");
   setPlatform(prefs.platform);
-  setUiLanguage(prefs.locale);
   if (prefs.corporate) {
-    document.title = "Opensky InBody";
+    setUiBrand(INBODY_BRAND);
+    applyInBodyTheme(document);
+    document.title = INBODY_BRAND;
     $("tile").querySelector("img").src = "../assets/inbody/icon.svg";
   }
+  setUiLanguage(prefs.locale);
   $("title").textContent = tr("Drag Opensky into the list");
   $("text").textContent = tr(
     kind === "ctl"

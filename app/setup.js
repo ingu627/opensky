@@ -749,7 +749,7 @@ const screens = {
                 "Encrypted on {computer}. Only ever sent to Google. On its free plan, Google may use what you send to improve its products.",
                 { computer: here() },
               )
-            : service
+            : service && !(prefs.corporate && service.name === "InBody AI")
               ? tr(
                   "Encrypted on {computer}. Only ever sent to {service}, never to Opensky.",
                   { computer: here(), service: service.name },
@@ -1576,8 +1576,13 @@ Promise.all([sky.invoke("settings"), sky.invoke("setup", "begin")]).then(
   ([saved, wanted]) => {
     prefs = saved;
     setPlatform(prefs.platform);
+    if (prefs.corporate) {
+      setUiBrand(INBODY_BRAND);
+      applyInBodyTheme(document);
+      scene.setTheme("inbody");
+      document.title = INBODY_BRAND;
+    }
     setUiLanguage(prefs.locale);
-    if (prefs.corporate) document.title = "Opensky InBody";
     single =
       prefs.onboarded &&
       !!wanted.step &&

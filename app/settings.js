@@ -755,7 +755,7 @@ const pages = {
     if (prefs.managedUpdates)
       return [
         row(
-          (prefs.corporate ? "Opensky InBody " : "Opensky ") + prefs.version,
+          (prefs.corporate ? "InBody AI " : "Opensky ") + prefs.version,
           "",
           "",
         ),
@@ -988,7 +988,9 @@ function settingsBack() {
 function applyPrefs(next) {
   prefs = next;
   if (prefs.corporate && typeof document !== "undefined") {
-    document.title = "Opensky InBody";
+    if (typeof setUiBrand === "function") setUiBrand("InBody AI");
+    if (typeof applyInBodyTheme === "function") applyInBodyTheme(document);
+    document.title = "InBody AI";
     const icon = document.querySelector("#command img");
     if (icon) icon.setAttribute("src", "../assets/inbody/icon.svg");
   }
@@ -1035,6 +1037,10 @@ sky
   .invoke("settings")
   .then(async (saved) => {
     setPlatform(saved.platform);
+    if (saved.corporate) {
+      setUiBrand(INBODY_BRAND);
+      applyInBodyTheme(document);
+    }
     setUiLanguage(saved.locale);
     applyPrefs(saved);
     // A login launch stays quiet: no microphone, screen or ChatGPT process

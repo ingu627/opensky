@@ -8,11 +8,30 @@ const smooth = (from, to, x) => {
   return t * t * (3 - 2 * t);
 };
 // Sky at the top, middle and horizon, and the color of the nearest peaks.
-const light = [
-  ["#050a1c", "#0e2554", "#3a72b4", "#040819"],
-  ["#08205a", "#1d5dc0", "#8fcbf6", "#051233"],
-  ["#0f5bd6", "#49a5f8", "#d9f2ff", "#123c86"],
-].map((row) => row.map(hex));
+const palettes = {
+  opensky: {
+    light: [
+      ["#050a1c", "#0e2554", "#3a72b4", "#040819"],
+      ["#08205a", "#1d5dc0", "#8fcbf6", "#051233"],
+      ["#0f5bd6", "#49a5f8", "#d9f2ff", "#123c86"],
+    ].map((row) => row.map(hex)),
+    stars: "225,240,255",
+    cloudShadow: "130,178,232",
+    mist: "236,247,255",
+  },
+  // InBody Pantone 7427C (#971B2F) burgundy atmospheric climb:
+  // deep obsidian-burgundy night -> crimson dawn -> warm pearl-rose clouds.
+  inbody: {
+    light: [
+      ["#14040a", "#3d0b1b", "#971b2f", "#100308"],
+      ["#2d0815", "#7a152a", "#df8899", "#240610"],
+      ["#971b2f", "#d65d74", "#fdeef1", "#6c1324"],
+    ].map((row) => row.map(hex)),
+    stars: "255,232,238",
+    cloudShadow: "194,136,152",
+    mist: "253,240,243",
+  },
+};
 const rows = [
   [292, 150, 0.011, 3],
   [342, 140, 0.0125, 41],
@@ -24,13 +43,13 @@ const rows = [
   tall,
   heights: Array.from({ length: 241 }, (_, i) => ridge(i * 3 * rate, seed)),
 }));
-function puff(seed, flat) {
+function puff(seed, flat, shadow = palettes.opensky.cloudShadow) {
   const canvas = document.createElement("canvas");
   canvas.width = 420;
   canvas.height = 200;
   const c = canvas.getContext("2d");
   for (const [color, drop] of [
-    ["130,178,232", 14],
+    [shadow, 14],
     ["255,255,255", 0],
   ])
     for (let i = 0; i < 64; i++) {
@@ -51,10 +70,27 @@ class Sky {
   constructor(canvas) {
     this.canvas = canvas;
     this.height = this.target = 0;
+    this.palette = palettes.opensky;
     this.still = matchMedia("(prefers-reduced-motion: reduce)");
-    this.clouds = [puff(5), puff(23), puff(61), puff(90, true)];
+    this.clouds = this.makeClouds();
     this.last = 0;
     document.addEventListener("visibilitychange", () => this.run());
+  }
+  makeClouds() {
+    const shadow = this.palette.cloudShadow;
+    return [
+      puff(5, false, shadow),
+      puff(23, false, shadow),
+      puff(61, false, shadow),
+      puff(90, true, shadow),
+    ];
+  }
+  setTheme(name) {
+    const next = palettes[name] || palettes.opensky;
+    if (next === this.palette) return;
+    this.palette = next;
+    this.clouds = this.makeClouds();
+    this.draw(this.still.matches ? 52000 : performance.now());
   }
   climb(to) {
     this.from = this.height;
@@ -92,6 +128,7 @@ class Sky {
       canvas.height = Math.round(596 * ratio);
     }
     const c = canvas.getContext("2d");
+    const { light, stars: starColor, mist } = this.palette;
     const half = up < 0.5 ? 0 : 1;
     const t = (up - half * 0.5) / 0.5;
     const [top, middle, horizon, ink] = light[half].map((color, i) =>
@@ -110,7 +147,7 @@ class Sky {
         const y = hash(i + 9) * 340;
         const twinkle = 0.75 + 0.25 * Math.sin(time / 900 + i);
         const size = hash(i + 200) > 0.93 ? 1.9 : 1.05;
-        c.fillStyle = `rgba(225,240,255,${stars * (0.2 + 0.7 * hash(i + 50)) * (1 - y / 400) * twinkle})`;
+        c.fillStyle = `rgba(${starColor},${stars * (0.2 + 0.7 * hash(i + 50)) * (1 - y / 400) * twinkle})`;
         c.fillRect(hash(i) * 720, y + up * 90, size, size);
       }
     const glow = 330 - up * 60;
@@ -168,8 +205,8 @@ class Sky {
       }
     c.globalAlpha = 1;
     g = c.createLinearGradient(0, 400, 0, 560);
-    g.addColorStop(0, "rgba(236,247,255,0)");
-    g.addColorStop(1, `rgba(236,247,255,${0.96 * cover})`);
+    g.addColorStop(0, `rgba(${mist},0)`);
+    g.addColorStop(1, `rgba(${mist},${0.96 * cover})`);
     c.fillStyle = g;
     c.fillRect(0, 400, 720, 200);
   }
