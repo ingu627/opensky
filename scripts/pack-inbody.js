@@ -96,7 +96,7 @@ function packInstallerTarball(outputDir) {
   if (result.error) throw result.error;
   if (result.status !== 0)
     throw Error(
-      `npm pack for @inbody/ai-desktop exited with ${result.status}.`,
+      `npm pack for @ingu627/ai-desktop exited with ${result.status}.`,
     );
   const tarball = result.stdout.trim().split(/\r?\n/).at(-1);
   return tarball ? path.join(outputDir, tarball) : "";

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// One-command corporate installer CLI for InBody AI Desktop (`npx @inbody/ai-desktop`).
+// One-command corporate installer CLI for InBody AI Desktop (`npx @ingu627/ai-desktop`).
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -70,7 +70,7 @@ function printHelp() {
   console.log(`${PRODUCT_NAME} Desktop 원클릭 설치 도구 (v${pkg.version})
 
 사용법:
-  npx @inbody/ai-desktop [옵션]
+  npx @ingu627/ai-desktop [옵션]
 
 주요 옵션:
   --base-url <url>      사내 배포 서버 기본 URL (기본: INBODY_AI_DOWNLOAD_URL)

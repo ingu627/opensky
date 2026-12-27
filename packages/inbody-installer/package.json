@@ -1,17 +1,20 @@
 {
-  "name": "@inbody/ai-desktop",
+  "name": "@ingu627/ai-desktop",
   "version": "0.9.18",
   "description": "One-command npx installer for InBody AI Desktop (macOS & Windows)",
   "license": "MIT",
   "bin": {
-    "inbody-ai": "./bin/inbody-ai.js",
-    "inbody-ai-desktop": "./bin/inbody-ai.js"
+    "inbody-ai": "bin/inbody-ai.js",
+    "inbody-ai-desktop": "bin/inbody-ai.js"
   },
   "files": [
     "bin/",
     "lib/",
     "README.md"
   ],
+  "publishConfig": {
+    "registry": "https://pkgs.dev.azure.com/inbodyai-devops/_packaging/inbodyai-devops/npm/registry/"
+  },
   "engines": {
     "node": ">=20.0.0"
   },
