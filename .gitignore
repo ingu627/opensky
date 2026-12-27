@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-inbody/
 vendor/
 .DS_Store
 .env
