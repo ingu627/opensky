@@ -4,6 +4,43 @@
 const terra = "Sees your screen well, and answers quickly.";
 const services = [
   {
+    name: "InBody AI",
+    key: /^[0-9a-f]{32}$/i,
+    keyPage: "inbody",
+    models: [
+      {
+        connection: "inbody",
+        id: "gpt-6.1-terra",
+        name: "GPT-6.1 Terra",
+        detail: "Sees your screen well. Uses 0.5x daily quota.",
+      },
+      {
+        connection: "inbody",
+        id: "gpt-6.2-sol",
+        name: "GPT-6.2 Sol",
+        detail: "Better at long tasks. Uses 1x daily quota.",
+      },
+      {
+        connection: "inbody",
+        id: "gpt-6.3-astra",
+        name: "GPT-6.3 Astra",
+        detail: "The most capable. Uses 4x daily quota.",
+      },
+      {
+        connection: "inbody",
+        id: "gpt-6-sol",
+        name: "GPT-6 Sol",
+        detail: "InBody standard model. Uses 1x daily quota.",
+      },
+      {
+        connection: "inbody",
+        id: "gpt-6-luna",
+        name: "GPT-6 Luna",
+        detail: "Unlimited fallback model.",
+      },
+    ],
+  },
+  {
     name: "OpenAI",
     key: /^sk-(?:proj|svcacct|admin)-/,
     keyPage: "api",
@@ -140,7 +177,13 @@ const services = [
   },
 ];
 // Services whose whole catalogue can be browsed one level down.
-const browsable = ["openrouter", "vercel", "deepseek", "trustedrouter"];
+const browsable = [
+  "inbody",
+  "openrouter",
+  "vercel",
+  "deepseek",
+  "trustedrouter",
+];
 const chatModels = [
   {
     id: "gpt-6.1-terra",

@@ -19,6 +19,7 @@ const askLess = (config) =>
 const listensOnOpen = (config, { voiceHere, direct }) =>
   config.voice !== false && (config.autoListen ?? (voiceHere && !direct));
 const names = {
+  inbody: "InBody AI",
   openai: "OpenAI",
   google: "Google",
   api: "OpenAI",
@@ -32,6 +33,7 @@ const names = {
 };
 // Two ways to use one service share its key.
 const slots = {
+  inbody: "inbodySecret",
   openai: "secret",
   google: "geminiSecret",
   api: "secret",
@@ -44,6 +46,7 @@ const slots = {
   gemini: "geminiSecret",
 };
 const variables = {
+  inbody: "APIM_API_KEY",
   openai: "OPENAI_API_KEY",
   google: "GEMINI_API_KEY",
   api: "OPENAI_API_KEY",
@@ -78,6 +81,7 @@ const liveModels = {
 // name, it often picks the wrong one. MiniCPM can't click at all.
 const sharesNames = (id) => id !== "gemini" && id !== "minicpm";
 const defaults = {
+  inbody: "gpt-6.1-terra",
   openai: "gpt-6.1-terra",
   google: "gemini-4-neon",
   api: "gpt-realtime-2.1",
@@ -104,6 +108,7 @@ function availableKey(config, env = process.env) {
     "vercel",
     "deepseek",
     "trustedrouter",
+    "inbody",
   ].find((id) => env[variables[id]] || config[slots[id]]);
 }
 function modelSettings(config, env = process.env) {
@@ -245,12 +250,12 @@ function saveConfig(config, prefs, storage, env = process.env) {
       if (id === "vercel" && /^(sk-|AIza|AQ\.|vcp_)/.test(key))
         throw Error("Use a Vercel AI Gateway API key.");
       if (
-        ["openai", "api", "deepseek", "trustedrouter"].includes(id) &&
+        ["inbody", "openai", "api", "deepseek", "trustedrouter"].includes(id) &&
         key.startsWith("sk-or-")
       )
         throw Error("Choose OpenRouter for this key.");
       if (
-        ["deepseek", "trustedrouter"].includes(id) &&
+        ["inbody", "deepseek", "trustedrouter"].includes(id) &&
         key.startsWith("sk-proj-")
       )
         throw Error("Choose OpenAI for this key.");
@@ -259,7 +264,7 @@ function saveConfig(config, prefs, storage, env = process.env) {
       if (["gemini", "google"].includes(id) && key.startsWith("sk-"))
         throw Error("Use a Gemini API key from Google AI Studio.");
       if (
-        ["openai", "api", "deepseek", "trustedrouter"].includes(id) &&
+        ["inbody", "openai", "api", "deepseek", "trustedrouter"].includes(id) &&
         /^(AIza|AQ\.)/.test(key)
       )
         throw Error("Choose Google for this key.");

@@ -111,6 +111,7 @@ function installsItself({
 
 class Updates {
   constructor({
+    disabled = false,
     tr = (text, values) => translate("en", text, values),
     app,
     ask,
@@ -127,6 +128,7 @@ class Updates {
     engine = () => require("electron-updater").autoUpdater,
   }) {
     Object.assign(this, {
+      disabled: disabled === true,
       tr,
       app,
       ask,
@@ -149,7 +151,7 @@ class Updates {
   // asks GitHub, nothing is sent.
   schedule(choice) {
     this.close();
-    this.enabled = choice === true && this.app.isPackaged;
+    this.enabled = !this.disabled && choice === true && this.app.isPackaged;
     if (this.updater) this.updater.autoInstallOnAppQuit = this.enabled;
     if (!this.enabled) return;
     this.launchTimer = setTimeout(() => this.check(false), 30000);
@@ -163,7 +165,7 @@ class Updates {
     clearInterval(this.timer);
   }
   shouldTell(choice) {
-    return typeof choice !== "boolean" && this.app.isPackaged;
+    return !this.disabled && typeof choice !== "boolean" && this.app.isPackaged;
   }
   // What the bar can mention when it has nothing else to say.
   propose(update) {
@@ -209,6 +211,17 @@ class Updates {
   // A daily check is quiet: it downloads the update and leaves an offer.
   // Someone who asks while that runs joins it instead of starting another.
   async check(manual = true) {
+    if (this.disabled) {
+      if (!manual) return;
+      await this.confirm(
+        this.tr("Updates are managed by your organization."),
+        this.tr(
+          "You’re running {version}. Install new versions from your company portal.",
+          { version: this.current },
+        ),
+      );
+      return;
+    }
     if (this.checking) {
       if (!manual || !this.quiet) return;
       this.quiet = false;

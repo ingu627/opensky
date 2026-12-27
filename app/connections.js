@@ -12,6 +12,10 @@ const {
 // Prove that a key works before replacing the connection someone already has.
 // These reads cost nothing and carry no voice, screen or request.
 const checks = {
+  inbody: (model) => [
+    "https://api.weareinbodyai.com/codex/openai/v1/models/" + model,
+    "api-key",
+  ],
   openai: (model) => ["https://api.openai.com/v1/models/" + model],
   gemini: (model) => [
     "https://generativelanguage.googleapis.com/v1beta/models/" + model,

@@ -31,6 +31,10 @@ const providers = {
     Client: () => require("../vercel").CustomGateway,
     options: (env) => ({ baseUrl: env.OPENSKY_CUSTOM_BASE_URL }),
   },
+  inbody: {
+    env: "APIM_API_KEY",
+    Client: () => require("../inbody").InBodyAI,
+  },
   ollama: { Client: () => require("../local-vision") },
   chatgpt: { Client: () => require("../codex").Subscription },
 };

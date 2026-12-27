@@ -14,6 +14,10 @@ test("a key is recognized without sending it, and shared beginnings are asked ab
   assert.equal(recognize("sk-or-v1-abc").service, "OpenRouter");
   assert.equal(recognize("vck_abc").service, "Vercel");
   assert.equal(recognize("sk-tr-v1-abc").service, "TrustedRouter");
+  assert.equal(
+    recognize("0123456789abcdef0123456789abcdef").service,
+    "InBody AI",
+  );
   assert.deepEqual(recognize("sk-0123456789").ask, ["OpenAI", "DeepSeek"]);
   assert.deepEqual(recognize("hello"), { unknown: false });
   assert.deepEqual(recognize("not a key at all"), { unknown: true });
@@ -37,6 +41,7 @@ test("every suggested model belongs to a connection the app can open", () => {
 
 test("checking a key sends it to its own service and never repeats it in errors", async () => {
   const hosts = {
+    inbody: "api.weareinbodyai.com",
     openai: "api.openai.com",
     api: "api.openai.com",
     gemini: "generativelanguage.googleapis.com",
