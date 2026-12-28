@@ -8,13 +8,14 @@ $ProgressPreference = 'SilentlyContinue'
 function New-InBodyHttpClient([int]$TimeoutSeconds = 30) {
   if ($PSVersionTable.PSEdition -eq 'Desktop') {
     Add-Type -AssemblyName System.Net.Http
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
   }
   $handler = [System.Net.Http.HttpClientHandler]::new()
   $handler.AllowAutoRedirect = $false
   $handler.UseCookies = $false
   $client = [System.Net.Http.HttpClient]::new($handler)
   $client.Timeout = [TimeSpan]::FromSeconds($TimeoutSeconds)
+  $client.DefaultRequestHeaders.UserAgent.ParseAdd('InBody-AI-Installer/1.0')
   return $client
 }
 
@@ -34,7 +35,7 @@ function Read-InBodyLoopbackHeaders($Stream, [byte[]]$Buffer, $Clock, [long]$Dea
   while ($count -lt $Buffer.Length) {
     $remaining = $Deadline - $Clock.ElapsedMilliseconds
     if ($remaining -le 0) { return $null }
-    $Stream.ReadTimeout = [int][Math]::Min($remaining, 15000L)
+    $Stream.ReadTimeout = [int][Math]::Min($remaining, 3000L)
     $start = [Math]::Max(0, $count - 3)
     $read = $Stream.Read($Buffer, $count, $Buffer.Length - $count)
     if ($read -eq 0) { return $null }
@@ -51,8 +52,9 @@ function Read-InBodyLoopbackHeaders($Stream, [byte[]]$Buffer, $Clock, [long]$Dea
 function Send-InBodyLoopbackHtml($Stream, [int]$StatusCode, [string]$Reason, [string]$Html) {
   $body = [Text.Encoding]::UTF8.GetBytes($Html)
   $head = [Text.Encoding]::ASCII.GetBytes(
-    "HTTP/1.1 $StatusCode $Reason`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($body.Length)`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
+    "HTTP/1.1 $StatusCode $Reason`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($body.Length)`r`nCache-Control: no-store`r`nReferrer-Policy: no-referrer`r`nX-Content-Type-Options: nosniff`r`nConnection: close`r`n`r`n"
   )
+  $Stream.WriteTimeout = 2000
   $Stream.Write($head, 0, $head.Length)
   $Stream.Write($body, 0, $body.Length)
   $Stream.Flush()
@@ -100,14 +102,22 @@ function Get-InBodyEntraToken([string]$Authority, [string]$ClientId, [string]$Sc
     return $env:INBODY_INSTALLER_TOKEN.Trim()
   }
   $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-  $vBytes = New-Object byte[] 32
-  $sBytes = New-Object byte[] 24
-  $rng.GetBytes($vBytes)
-  $rng.GetBytes($sBytes)
-  $verifier = ConvertTo-InBodyBase64Url $vBytes
-  $state = ConvertTo-InBodyBase64Url $sBytes
+  try {
+    $vBytes = New-Object byte[] 32
+    $sBytes = New-Object byte[] 24
+    $rng.GetBytes($vBytes)
+    $rng.GetBytes($sBytes)
+    $verifier = ConvertTo-InBodyBase64Url $vBytes
+    $state = ConvertTo-InBodyBase64Url $sBytes
+  } finally {
+    $rng.Dispose()
+  }
   $sha = [System.Security.Cryptography.SHA256]::Create()
-  $challenge = ConvertTo-InBodyBase64Url ($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($verifier)))
+  try {
+    $challenge = ConvertTo-InBodyBase64Url ($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($verifier)))
+  } finally {
+    $sha.Dispose()
+  }
 
   $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
   $listener.ExclusiveAddressUse = $true
@@ -146,19 +156,33 @@ function Get-InBodyEntraToken([string]$Authority, [string]$ClientId, [string]$Sc
       }
       $conn = $listener.AcceptTcpClient()
       try {
-        $stream = $conn.GetStream()
-        $rawHeaders = Read-InBodyLoopbackHeaders $stream $buffer $clock $deadline
+        $stream = $null
+        $rawHeaders = $null
+        try {
+          $stream = $conn.GetStream()
+          $connDeadline = [Math]::Min($deadline, $clock.ElapsedMilliseconds + 3000L)
+          $rawHeaders = Read-InBodyLoopbackHeaders $stream $buffer $clock $connDeadline
+        } catch {
+          # Ignore speculative browser preconnects or aborted sockets.
+          $rawHeaders = $null
+        }
         if (-not $rawHeaders) { continue }
         $parsed = Parse-InBodyLoopbackCallback $rawHeaders $redirectObj $state
         if ($null -eq $parsed -or $parsed.Ignored) {
-          Send-InBodyLoopbackHtml $stream 404 'Not Found' '<html><body>Not found</body></html>'
+          try {
+            Send-InBodyLoopbackHtml $stream 404 'Not Found' '<html><body>Not found</body></html>'
+          } catch {}
           continue
         }
         if ($parsed.Denied) {
-          Send-InBodyLoopbackHtml $stream 400 'Bad Request' '<html><meta charset=utf-8><body><h3>InBody sign-in failed</h3></body></html>'
+          try {
+            Send-InBodyLoopbackHtml $stream 400 'Bad Request' '<html><meta charset=utf-8><body><h3>InBody sign-in failed</h3></body></html>'
+          } catch {}
           throw "InBody Entra sign-in failed: $($parsed.Error)"
         }
-        Send-InBodyLoopbackHtml $stream 200 'OK' '<html><meta charset=utf-8><body style="font-family:sans-serif;background:#1e0710;color:#fff;display:grid;place-items:center;height:100vh"><div><h2>InBody sign-in complete</h2><p>You can close this tab and return to PowerShell.</p></div></body></html>'
+        try {
+          Send-InBodyLoopbackHtml $stream 200 'OK' '<html><meta charset=utf-8><body style="font-family:sans-serif;background:#1e0710;color:#fff;display:grid;place-items:center;height:100vh"><div><h2>InBody sign-in complete</h2><p>You can close this tab and return to PowerShell.</p></div></body></html>'
+        } catch {}
         $code = $parsed.Code
         break
       } finally {
@@ -185,7 +209,13 @@ function Get-InBodyEntraToken([string]$Authority, [string]$ClientId, [string]$Sc
     $resp = $client.PostAsync("$Authority/token", $content).GetAwaiter().GetResult()
     $body = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
     if (-not $resp.IsSuccessStatusCode) {
-      throw "Microsoft token exchange failed (HTTP $([int]$resp.StatusCode))."
+      $errCode = ''
+      try {
+        $errObj = $body | ConvertFrom-Json
+        $errCode = [string](Get-InBodyJsonProp $errObj 'error')
+      } catch {}
+      $suffix = if ($errCode) { " ($errCode)" } else { '' }
+      throw "Microsoft token exchange failed (HTTP $([int]$resp.StatusCode))$suffix."
     }
     $tokenObj = $body | ConvertFrom-Json
     $accessToken = Get-InBodyJsonProp $tokenObj 'access_token'
@@ -198,7 +228,7 @@ function Get-InBodyEntraToken([string]$Authority, [string]$ClientId, [string]$Sc
   }
 }
 
-function Invoke-InBodyDownload([string]$Url, [string]$BearerToken, [string]$OutFile, [int]$TimeoutSeconds = 300) {
+function Invoke-InBodyDownload([string]$Url, [string]$BearerToken, [string]$OutFile, [int]$TimeoutSeconds = 600) {
   $client = New-InBodyHttpClient $TimeoutSeconds
   try {
     $req = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Get, $Url)
@@ -227,6 +257,71 @@ function Invoke-InBodyDownload([string]$Url, [string]$BearerToken, [string]$OutF
   } finally {
     $client.Dispose()
   }
+}
+
+function Test-InBodyHexKey([string]$Value) {
+  if (-not $Value) { return $false }
+  return $Value.Trim() -match '^[0-9a-fA-F]{32}$'
+}
+
+function Test-InBodyEnvVarKey([string]$Name) {
+  if (-not $Name -or $Name -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { return $false }
+  foreach ($scope in @('Process', 'User', 'Machine')) {
+    $val = [Environment]::GetEnvironmentVariable($Name, $scope)
+    if (Test-InBodyHexKey $val) { return $true }
+  }
+  return $false
+}
+
+function Test-InBodyExistingKey {
+  if (Test-InBodyEnvVarKey 'APIM_API_KEY') { return $true }
+  $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+  $codexEnv = Join-Path $codexHome '.env'
+  if (Test-Path -LiteralPath $codexEnv -PathType Leaf) {
+    $envItem = Get-Item -LiteralPath $codexEnv -ErrorAction SilentlyContinue
+    if ($envItem -and -not ($envItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $envItem.Length -le 65536) {
+      if (Select-String -LiteralPath $codexEnv -Pattern '^\s*(export\s+)?APIM_API_KEY\s*=\s*[''"]?[0-9a-fA-F]{32}[''"]?\s*$' -Quiet) {
+        return $true
+      }
+    }
+  }
+  $codexCfg = Join-Path $codexHome 'config.toml'
+  if (Test-Path -LiteralPath $codexCfg -PathType Leaf) {
+    $cfgItem = Get-Item -LiteralPath $codexCfg -ErrorAction SilentlyContinue
+    if ($cfgItem -and -not ($cfgItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $cfgItem.Length -le 65536) {
+      $inProvider = $false
+      $inBodyHost = $false
+      $envVarName = ''
+      $hasInline = $false
+      foreach ($rawLine in (Get-Content -LiteralPath $codexCfg -ErrorAction SilentlyContinue)) {
+        $line = $rawLine.Trim()
+        if (-not $line -or $line.StartsWith('#')) { continue }
+        if ($line -match '^\[([^\]]+)\]') {
+          if ($inProvider -and $inBodyHost -and ($hasInline -or (Test-InBodyEnvVarKey $envVarName))) {
+            return $true
+          }
+          $sec = $Matches[1].Trim()
+          $inProvider = ($sec -match '^model_providers\.[A-Za-z0-9_-]+$')
+          $inBodyHost = $false
+          $envVarName = ''
+          $hasInline = $false
+          continue
+        }
+        if (-not $inProvider) { continue }
+        if ($line -match '^base_url\s*=\s*[''"](https://(?:api\.weareinbodyai\.com|inbodyairesourcemanagement(?:-[a-z0-9-]+)?\.azure-api\.net)/codex/[^''"]*)[''"]') {
+          $inBodyHost = $true
+        } elseif ($line -match '^env_http_headers\s*=\s*\{.*[''"]api-key[''"]\s*=\s*[''"]([A-Za-z_][A-Za-z0-9_]*)[''"]') {
+          $envVarName = $Matches[1]
+        } elseif ($line -match '^http_headers\s*=\s*\{.*[''"]api-key[''"]\s*=\s*[''"]([0-9a-fA-F]{32})[''"]') {
+          $hasInline = $true
+        }
+      }
+      if ($inProvider -and $inBodyHost -and ($hasInline -or (Test-InBodyEnvVarKey $envVarName))) {
+        return $true
+      }
+    }
+  }
+  return $false
 }
 
 function Install-InBodyAIDesktop([string]$BaseUrl = '', [bool]$Silent = $false, [bool]$SkipKey = $false) {
@@ -258,10 +353,13 @@ function Install-InBodyAIDesktop([string]$BaseUrl = '', [bool]$Silent = $false, 
   $manifest = $manifestText | ConvertFrom-Json
   $artifacts = Get-InBodyJsonProp $manifest 'artifacts'
   $platformEntry = Get-InBodyJsonProp $artifacts $target
+  if (-not $platformEntry -and $target -eq 'win32-arm64') {
+    $platformEntry = Get-InBodyJsonProp $artifacts 'win32-x64'
+  }
   $exeEntry = Get-InBodyJsonProp $platformEntry 'exe'
   if (-not $exeEntry) {
     $available = if ($artifacts) { (@($artifacts.PSObject.Properties | ForEach-Object { $_.Name }) -join ', ') } else { 'none' }
-    throw "No Windows installer ($target) is published in manifest.json yet (available: $available). Build and upload InBody-AI-*-win-$arch-Setup.exe via packaging/inbody/azure-pipelines.yml."
+    throw "No Windows installer ($target) is published in manifest.json yet (available: $available). Build and upload InBody-AI-*-win-x64-Setup.exe via packaging/inbody/azure-pipelines.yml."
   }
   $fileName = [string](Get-InBodyJsonProp $exeEntry 'file')
   if (-not $fileName -or $fileName -match '[/\\]' -or $fileName.Contains('..') -or -not $fileName.EndsWith('.exe')) {
@@ -276,7 +374,7 @@ function Install-InBodyAIDesktop([string]$BaseUrl = '', [bool]$Silent = $false, 
   try {
     $setupExe = Join-Path $work $fileName
     Write-Host 'Downloading installer...'
-    Invoke-InBodyDownload "$BaseUrl/$fileName" $token $setupExe 300
+    Invoke-InBodyDownload "$BaseUrl/$fileName" $token $setupExe 600
     $token = ''
 
     if ($expectedSha) {
@@ -299,10 +397,7 @@ function Install-InBodyAIDesktop([string]$BaseUrl = '', [bool]$Silent = $false, 
     }
     Write-Host "`n[OK] InBody AI Desktop installation complete."
     if (-not $SkipKey) {
-      $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
-      $codexEnv = Join-Path $codexHome '.env'
-      $hasKey = [bool]$env:APIM_API_KEY -or ((Test-Path $codexEnv) -and (Select-String -Path $codexEnv -Pattern '^\s*(export\s+)?APIM_API_KEY\s*=\s*[''"]?[0-9a-fA-F]{32}[''"]?\s*$' -Quiet))
-      if ($hasKey) {
+      if (Test-InBodyExistingKey) {
         Write-Host '[OK] Existing InBody APIM_API_KEY detected - launch InBody AI to connect immediately.'
       } else {
         Write-Host "[INFO] First-time setup: get your 32-hex APIM key from $portalUrl and paste it in InBody AI."

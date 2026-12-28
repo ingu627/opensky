@@ -77,7 +77,17 @@ function verifyChecksum(filePath, expectedSha256) {
 }
 
 function selectArtifact(manifest, key, preferredFormat) {
-  const entry = manifest?.artifacts?.[key];
+  let resolvedKey = key;
+  let entry = manifest?.artifacts?.[resolvedKey];
+  // Windows on ARM64 runs the x64 package, which bundles native ARM64 servers.
+  if (
+    (!entry || typeof entry !== "object") &&
+    key === "win32-arm64" &&
+    manifest?.artifacts?.["win32-x64"]
+  ) {
+    resolvedKey = "win32-x64";
+    entry = manifest.artifacts["win32-x64"];
+  }
   if (!entry || typeof entry !== "object") {
     throw Error(
       `manifest.json에 현재 환경(${key})용 설치 파일이 없습니다. 지원 목록: ${Object.keys(
@@ -87,9 +97,9 @@ function selectArtifact(manifest, key, preferredFormat) {
   }
   const order = preferredFormat
     ? [preferredFormat]
-    : key.startsWith("darwin-")
+    : resolvedKey.startsWith("darwin-")
       ? ["zip", "dmg"]
-      : key.startsWith("win32-")
+      : resolvedKey.startsWith("win32-")
         ? ["exe", "zip"]
         : ["appimage", "tar.gz"];
   for (const kind of order) {
@@ -318,6 +328,138 @@ function codexEnvPath(env = process.env, home = os.homedir()) {
   return path.join(dir, ".env");
 }
 
+function isInBodyGatewayUrl(raw) {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    const allowedHost =
+      host === "api.weareinbodyai.com" ||
+      /^inbodyairesourcemanagement(?:-[a-z0-9-]+)?\.azure-api\.net$/.test(host);
+    return allowedHost && parsed.pathname.startsWith("/codex/");
+  } catch {
+    return false;
+  }
+}
+
+function unquoteTomlString(raw) {
+  const value = String(raw || "").trim();
+  if (value.startsWith('"')) {
+    const match = /^"((?:[^"\\]|\\.)*)"/.exec(value);
+    return match ? match[1].replace(/\\(["\\])/g, "$1") : "";
+  }
+  if (value.startsWith("'")) {
+    const match = /^'([^']*)'/.exec(value);
+    return match ? match[1] : "";
+  }
+  return "";
+}
+
+function parseTomlInlineMap(raw) {
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start < 0 || end <= start) return {};
+  const body = raw.slice(start + 1, end);
+  const entries = {};
+  const pair =
+    /(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))\s*=\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/g;
+  for (let match = pair.exec(body); match; match = pair.exec(body)) {
+    const key = (match[1] || match[2] || match[3] || "").toLowerCase();
+    const val = (match[4] ?? match[5] ?? "").replace(/\\(["\\])/g, "$1").trim();
+    if (key) entries[key] = val;
+  }
+  return entries;
+}
+
+function readCodexConfigApimKey(env = process.env, home = os.homedir()) {
+  const dir = env.CODEX_HOME
+    ? path.resolve(env.CODEX_HOME)
+    : path.join(home, ".codex");
+  const file = path.join(dir, "config.toml");
+  try {
+    const info = fs.lstatSync(file);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > 65536)
+      return { key: "", source: "" };
+    const text = fs.readFileSync(file, "utf8");
+    let preferredProvider = "";
+    let section = "";
+    const providers = Object.create(null);
+    const ensure = (id) =>
+      (providers[id] ??= { baseUrl: "", envHeaders: {}, headers: {} });
+    for (const rawLine of text.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      const header = /^\[\s*([^\]]+?)\s*\](?:\s*#.*)?$/.exec(line);
+      if (header) {
+        section = header[1].trim();
+        continue;
+      }
+      if (!section) {
+        const modelProvider = /^model_provider\s*=\s*(.+)$/.exec(line);
+        if (modelProvider)
+          preferredProvider = unquoteTomlString(modelProvider[1]);
+        continue;
+      }
+      const providerSection =
+        /^model_providers\.([A-Za-z0-9_-]+)(?:\.(env_http_headers|http_headers))?$/.exec(
+          section,
+        );
+      if (!providerSection) continue;
+      const target = ensure(providerSection[1]);
+      const subtable = providerSection[2];
+      if (subtable) {
+        const kv = /^(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))\s*=\s*(.+)$/.exec(
+          line,
+        );
+        if (!kv) continue;
+        const k = (kv[1] || kv[2] || kv[3] || "").toLowerCase();
+        const v = unquoteTomlString(kv[4]);
+        if (k && v) {
+          if (subtable === "env_http_headers") target.envHeaders[k] = v;
+          else target.headers[k] = v;
+        }
+        continue;
+      }
+      const baseMatch = /^base_url\s*=\s*(.+)$/.exec(line);
+      if (baseMatch) {
+        target.baseUrl = unquoteTomlString(baseMatch[1]);
+        continue;
+      }
+      const envMap = /^env_http_headers\s*=\s*(\{.*\})(?:\s*#.*)?$/.exec(line);
+      if (envMap) {
+        Object.assign(target.envHeaders, parseTomlInlineMap(envMap[1]));
+        continue;
+      }
+      const hdrMap = /^http_headers\s*=\s*(\{.*\})(?:\s*#.*)?$/.exec(line);
+      if (hdrMap) {
+        Object.assign(target.headers, parseTomlInlineMap(hdrMap[1]));
+      }
+    }
+    const order = Object.keys(providers);
+    if (preferredProvider && Object.hasOwn(providers, preferredProvider)) {
+      order.sort((a, b) =>
+        a === preferredProvider ? -1 : b === preferredProvider ? 1 : 0,
+      );
+    }
+    for (const id of order) {
+      const p = providers[id];
+      if (!isInBodyGatewayUrl(p.baseUrl)) continue;
+      const envName = p.envHeaders["api-key"];
+      if (envName && /^[A-Z_][A-Z0-9_]*$/i.test(envName)) {
+        const envVal = String(env?.[envName] || "").trim();
+        if (/^[0-9a-f]{32}$/i.test(envVal))
+          return { key: envVal, source: "env" };
+      }
+      const inlineKey = String(p.headers["api-key"] || "").trim();
+      if (/^[0-9a-f]{32}$/i.test(inlineKey))
+        return { key: inlineKey, source: file };
+    }
+    return { key: "", source: "" };
+  } catch {
+    return { key: "", source: "" };
+  }
+}
+
 function readExistingApimKey(env = process.env, home = os.homedir()) {
   if (env.APIM_API_KEY && /^[0-9a-f]{32}$/i.test(env.APIM_API_KEY.trim())) {
     return { key: env.APIM_API_KEY.trim(), source: "env" };
@@ -325,25 +467,26 @@ function readExistingApimKey(env = process.env, home = os.homedir()) {
   const file = codexEnvPath(env, home);
   try {
     const info = fs.lstatSync(file);
-    if (!info.isFile() || info.isSymbolicLink() || info.size > 65536)
-      return { key: "", source: "" };
-    const text = fs.readFileSync(file, "utf8");
-    let found = "";
-    for (const line of text.split(/\r?\n/)) {
-      const m = /^\s*(?:export\s+)?APIM_API_KEY\s*=\s*(.+?)\s*$/.exec(line);
-      if (!m) continue;
-      let val = m[1].trim();
-      if (
-        (val.startsWith('"') && val.endsWith('"')) ||
-        (val.startsWith("'") && val.endsWith("'"))
-      )
-        val = val.slice(1, -1).trim();
-      if (/^[0-9a-f]{32}$/i.test(val)) found = val;
+    if (info.isFile() && !info.isSymbolicLink() && info.size <= 65536) {
+      const text = fs.readFileSync(file, "utf8");
+      let found = "";
+      for (const line of text.split(/\r?\n/)) {
+        const m = /^\s*(?:export\s+)?APIM_API_KEY\s*=\s*(.+?)\s*$/.exec(line);
+        if (!m) continue;
+        let val = m[1].trim();
+        if (
+          (val.startsWith('"') && val.endsWith('"')) ||
+          (val.startsWith("'") && val.endsWith("'"))
+        )
+          val = val.slice(1, -1).trim();
+        if (/^[0-9a-f]{32}$/i.test(val)) found = val;
+      }
+      if (found) return { key: found, source: file };
     }
-    return found ? { key: found, source: file } : { key: "", source: "" };
   } catch {
-    return { key: "", source: "" };
+    // Fall through to $CODEX_HOME/config.toml.
   }
+  return readCodexConfigApimKey(env, home);
 }
 
 function saveApimKeyToCodexEnv(key, env = process.env, home = os.homedir()) {

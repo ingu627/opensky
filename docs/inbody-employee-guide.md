@@ -36,7 +36,7 @@
    npx @inbodyai/ai-desktop --uninstall
    ```
 
-### 방법 C. Windows 임직원 — PowerShell 1줄 설치 (Windows 빌드 업로드 후 사용)
+### 방법 C. Windows 임직원 — PowerShell 1줄 설치 (권장, Node.js 불필요)
 
 1. 시작 메뉴에서 **PowerShell**을 실행합니다.
 2. 아래 명령을 붙여넣고 `Enter`를 누릅니다(관리자 권한 불필요).

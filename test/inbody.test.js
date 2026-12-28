@@ -695,6 +695,89 @@ test("readCodexEnvKey safely reads APIM_API_KEY from $CODEX_HOME/.env", (t) => {
   assert.equal(readCodexEnvKey({ CODEX_HOME: dir }, dir), "");
 });
 
+test("readCodexEnvKey falls back safely to $CODEX_HOME/config.toml for InBody providers", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-codex-toml-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const cfgFile = path.join(dir, "config.toml");
+  // Standard ChatGPT Desktop config using env_http_headers with custom var name.
+  fs.writeFileSync(
+    cfgFile,
+    [
+      'model = "gpt-6.1-terra"',
+      'model_provider = "azure"',
+      "",
+      "[model_providers.azure]",
+      'name = "InBody ChatGPT Enterprise"',
+      'base_url = "https://api.weareinbodyai.com/codex/openai/v1"',
+      'env_http_headers = { "api-key" = "INBODY_CUSTOM_KEY" }',
+      'wire_api = "responses"',
+    ].join("\n"),
+  );
+  assert.equal(
+    readCodexEnvKey({ CODEX_HOME: dir, INBODY_CUSTOM_KEY: sampleKey }, dir),
+    sampleKey,
+  );
+  assert.equal(readCodexEnvKey({ CODEX_HOME: dir }, dir), "");
+
+  // Legacy Windows config.toml storing api-key inline in http_headers.
+  const legacyKey = "abcdef0123456789abcdef0123456789";
+  fs.writeFileSync(
+    cfgFile,
+    [
+      'model_provider = "azure"',
+      "[model_providers.azure]",
+      'base_url = "https://inbodyairesourcemanagement.azure-api.net/codex/openai/v1"',
+      `http_headers = { "api-key" = "${legacyKey}" }`,
+    ].join("\n"),
+  );
+  assert.equal(readCodexEnvKey({ CODEX_HOME: dir }, dir), legacyKey);
+
+  // .env still takes precedence over config.toml.
+  fs.writeFileSync(path.join(dir, ".env"), `APIM_API_KEY=${sampleKey}\n`);
+  assert.equal(readCodexEnvKey({ CODEX_HOME: dir }, dir), sampleKey);
+  fs.rmSync(path.join(dir, ".env"));
+
+  // Never read keys from unrelated or non-HTTPS hosts.
+  fs.writeFileSync(
+    cfgFile,
+    [
+      'model_provider = "azure"',
+      "[model_providers.azure]",
+      'base_url = "https://evil.example.com/codex/openai/v1"',
+      `http_headers = { "api-key" = "${legacyKey}" }`,
+    ].join("\n"),
+  );
+  assert.equal(readCodexEnvKey({ CODEX_HOME: dir }, dir), "");
+
+  fs.writeFileSync(
+    cfgFile,
+    [
+      'model_provider = "azure"',
+      "[model_providers.azure]",
+      'base_url = "http://api.weareinbodyai.com/codex/openai/v1"',
+      `http_headers = { "api-key" = "${legacyKey}" }`,
+    ].join("\n"),
+  );
+  assert.equal(readCodexEnvKey({ CODEX_HOME: dir }, dir), "");
+
+  // Reject symlinked config.toml.
+  const linkDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "opensky-codex-toml-link-"),
+  );
+  t.after(() => fs.rmSync(linkDir, { recursive: true, force: true }));
+  fs.writeFileSync(
+    cfgFile,
+    [
+      "[model_providers.azure]",
+      'base_url = "https://api.weareinbodyai.com/codex/openai/v1"',
+      `http_headers = { "api-key" = "${legacyKey}" }`,
+    ].join("\n"),
+  );
+  fs.symlinkSync(cfgFile, path.join(linkDir, "config.toml"));
+  assert.equal(readCodexEnvKey({ CODEX_HOME: linkDir }, linkDir), "");
+});
+
 test("InBody corporate Presence switches Dock, tray, taskbar and menu branding", async () => {
   const file = require.resolve("../app/presence");
   const load = createRequire(file);

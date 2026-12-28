@@ -87,12 +87,33 @@ function packInstallerTarball(outputDir) {
   const installerDir = path.join(root, "packages/inbody-installer");
   if (!fs.existsSync(path.join(installerDir, "package.json"))) return "";
   fs.mkdirSync(outputDir, { recursive: true });
-  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-  const result = spawnSync(npm, ["pack", "--pack-destination", outputDir], {
-    cwd: installerDir,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "inherit"],
-  });
+  // Node.js 20.12+/24 rejects spawning .cmd files directly on Windows (EINVAL).
+  // Invoke npm-cli.js through the active Node executable to stay shell-free.
+  const npmCliCandidates = [
+    process.env.npm_execpath,
+    path.join(
+      path.dirname(process.execPath),
+      "node_modules",
+      "npm",
+      "bin",
+      "npm-cli.js",
+    ),
+  ].filter((candidate) => candidate && fs.existsSync(candidate));
+  const result = npmCliCandidates.length
+    ? spawnSync(
+        process.execPath,
+        [npmCliCandidates[0], "pack", "--pack-destination", outputDir],
+        {
+          cwd: installerDir,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "inherit"],
+        },
+      )
+    : spawnSync("npm", ["pack", "--pack-destination", outputDir], {
+        cwd: installerDir,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "inherit"],
+      });
   if (result.error) throw result.error;
   if (result.status !== 0)
     throw Error(
@@ -219,17 +240,49 @@ function verifyCorporatePackage(
   return { archive, resources, packaged };
 }
 
-function runNode(scriptPath, args = []) {
+function runNode(scriptPath, args = [], extraEnv = null) {
   const result = spawnSync(process.execPath, [scriptPath, ...args], {
     cwd: root,
     stdio: "inherit",
+    ...(extraEnv ? { env: { ...process.env, ...extraEnv } } : {}),
   });
   if (result.error) throw result.error;
   if (result.status !== 0)
     throw Error(`${path.basename(scriptPath)} exited with ${result.status}.`);
 }
 
-function main(argv = process.argv.slice(2)) {
+// On Windows, electron-builder's nsis@1.2.1 invokes makensis.cmd through
+// cmd.exe, which breaks quoted arguments containing spaces ("InBody AI").
+// Resolve the pinned NSIS 3.12 windows/ directory so electron-builder runs
+// windows/Bin/makensis.exe directly without cmd.exe.
+async function resolveWindowsNsisEnv(config) {
+  if (
+    process.platform !== "win32" ||
+    process.env.ELECTRON_BUILDER_NSIS_DIR ||
+    !config.toolsets?.nsis ||
+    config.toolsets.nsis === "0.0.0"
+  ) {
+    return null;
+  }
+  try {
+    const {
+      getNsisPluginsPath,
+    } = require("app-builder-lib/out/toolsets/windows");
+    const pluginsDir = await getNsisPluginsPath(config.toolsets.nsis);
+    const winDir = path.dirname(pluginsDir);
+    if (fs.existsSync(path.join(winDir, "Bin", "makensis.exe"))) {
+      return {
+        ELECTRON_BUILDER_NSIS_DIR: winDir,
+        ELECTRON_BUILDER_NSIS_RESOURCES_DIR: winDir,
+      };
+    }
+  } catch {
+    // Fall back to electron-builder's default toolset resolution.
+  }
+  return null;
+}
+
+async function main(argv = process.argv.slice(2)) {
   const skipServers = argv.includes("--skip-servers");
   const installerOnly = argv.includes("--installer-only");
   const builderArgs = argv.filter(
@@ -263,13 +316,12 @@ function main(argv = process.argv.slice(2)) {
   try {
     fs.writeFileSync(tempConfig, JSON.stringify(config, null, 2));
     const cli = require.resolve("electron-builder/cli");
-    runNode(cli, [
-      "--config",
-      tempConfig,
-      "--publish",
-      "never",
-      ...builderArgs,
-    ]);
+    const nsisEnv = await resolveWindowsNsisEnv(config);
+    runNode(
+      cli,
+      ["--config", tempConfig, "--publish", "never", ...builderArgs],
+      nsisEnv,
+    );
     const verified = verifyCorporatePackage(outputDir, config);
     if (verified)
       console.log(
@@ -299,10 +351,8 @@ module.exports = {
   packInstallerTarball,
 };
 if (require.main === module) {
-  try {
-    main();
-  } catch (error) {
+  main().catch((error) => {
     console.error(error.message);
     process.exitCode = 1;
-  }
+  });
 }

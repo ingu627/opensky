@@ -153,13 +153,26 @@ test("standalone macOS install.sh and Windows install.ps1 satisfy syntax and sec
     !/^\s*param\s*\(/m.test(ps),
     "install.ps1 must not have a top-level param(...) block for irm | iex safety",
   );
+  assert.ok(
+    !/[^\x00-\x7f]/.test(ps),
+    "install.ps1 must stay pure ASCII for Windows PowerShell 5.1 irm | iex encoding safety",
+  );
   assert.match(ps, /SecurityProtocolType\]::Tls12/);
   assert.match(ps, /AllowAutoRedirect\s*=\s*\$false/);
+  assert.match(ps, /UserAgent\.ParseAdd/);
   assert.match(ps, /TcpListener/);
+  assert.match(ps, /config\.toml/);
+  assert.match(ps, /win32-x64/);
   assert.ok(
     !/HttpListener/.test(ps),
     "install.ps1 should use TcpListener instead of HttpListener to avoid Windows URLACL issues",
   );
+  // Ensure loopback read/write errors from browser preconnects cannot abort OAuth sign-in.
+  assert.match(
+    ps,
+    /try\s*\{[\s\S]*?Read-InBodyLoopbackHeaders[\s\S]*?\}\s*catch/,
+  );
+  assert.match(ps, /try\s*\{[\s\S]*?Send-InBodyLoopbackHtml[\s\S]*?\}\s*catch/);
   for (const script of [sh, ps]) {
     assert.match(
       script,
@@ -203,6 +216,9 @@ test("writeReleaseManifest classifies artifacts and verifies SHA-256 end-to-end"
 
   const selected = installer.selectArtifact(manifest, "darwin-arm64");
   assert.equal(selected.file, zipName);
+  // Windows on ARM64 falls back to the win32-x64 package when no separate arm64 entry is published.
+  const winArm = installer.selectArtifact(manifest, "win32-arm64");
+  assert.equal(winArm.file, exeName);
   assert.equal(
     installer.verifyChecksum(path.join(dir, zipName), selected.sha256),
     true,
@@ -270,6 +286,26 @@ test("APIM key persistence in ~/.codex/.env preserves other lines and validates 
   const detected = installer.readExistingApimKey({ CODEX_HOME: dir }, dir);
   assert.equal(detected.key, sampleKey);
   assert.equal(detected.source, envFile);
+
+  // Also detects existing InBody APIM key from ChatGPT Desktop config.toml when .env is absent.
+  const tomlDir = fs.mkdtempSync(path.join(os.tmpdir(), "inbody-toml-detect-"));
+  t.after(() => fs.rmSync(tomlDir, { recursive: true, force: true }));
+  const tomlFile = path.join(tomlDir, "config.toml");
+  fs.writeFileSync(
+    tomlFile,
+    [
+      'model_provider = "azure"',
+      "[model_providers.azure]",
+      'base_url = "https://api.weareinbodyai.com/codex/openai/v1"',
+      `http_headers = { "api-key" = "${sampleKey}" }`,
+    ].join("\n"),
+  );
+  const fromToml = installer.readExistingApimKey(
+    { CODEX_HOME: tomlDir },
+    tomlDir,
+  );
+  assert.equal(fromToml.key, sampleKey);
+  assert.equal(fromToml.source, tomlFile);
 
   assert.throws(
     () => installer.saveApimKeyToCodexEnv("not-hex", { CODEX_HOME: dir }),

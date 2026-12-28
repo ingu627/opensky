@@ -12,7 +12,7 @@ InBody 임직원에게 Microsoft Foundry 기반 Azure OpenAI (`codex-via-apim-v1
 | --- | --- | --- |
 | 게이트웨이 주소 | `https://api.weareinbodyai.com/codex/openai/v1` (Azure Front Door 경유) | `InBodyAI.base`에 고정 (타 호스트로 키 유출 방지) |
 | 인증 헤더 | `api-key: <APIM 구독 키>` (`bearer: null`) | `static authHeader = "api-key"` (`Authorization` 미전송) |
-| 환경 변수 | `APIM_API_KEY` (`~/.codex/.env` 및 환경 변수 표준과 동일) | 시작 시 환경 변수 또는 `$CODEX_HOME/.env`(기업 빌드)에서 메인 프로세스만 읽고 자식 프로세스 환경에서 즉시 격리 |
+| 환경 변수 | `APIM_API_KEY` (`~/.codex/.env`, `~/.codex/config.toml` 및 환경 변수 표준과 동일) | 시작 시 환경 변수 또는 `$CODEX_HOME/.env` · InBody 게이트웨이용 `$CODEX_HOME/config.toml`(기업 빌드)에서 메인 프로세스만 읽고 자식 프로세스 환경에서 즉시 격리 |
 | 와이어 프로토콜 | OpenAI Responses API (`POST /responses`, SSE 스트리밍) | `OpenAI` Responses 클라이언트 상속 (`stream: true`, `store: false`) |
 | 차단 헤더 | `x-stainless-*` 차단 (`403 sdk_not_allowed`) | 네이티브 `fetch` 사용으로 해당 헤더 미전송 |
 | 모델 탐색/키 검증/할당량 | `GET /models`, `GET /models/{model}`, `GET /quota` (APIM 로컬 응답, 일일 쿼터 미차감) | 키 검증, `더 많은 모델`(호출 가중치 표시), `내 AI` 잔여 호출 표시에서 무과금 호출 |
