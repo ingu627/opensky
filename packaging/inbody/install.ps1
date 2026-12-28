@@ -1,56 +1,120 @@
-﻿# InBody AI Desktop one-line installer for Windows (zero Node.js dependency).
+# InBody AI Desktop one-line installer for Windows (zero Node.js dependency).
 # Usage:
 #   irm https://api.weareinbodyai.com/downloads/ai-desktop/install.ps1 | iex
-param(
-  [string]$BaseUrl = $(if ($env:INBODY_AI_DOWNLOAD_URL) { $env:INBODY_AI_DOWNLOAD_URL } else { 'https://api.weareinbodyai.com/downloads/ai-desktop' }),
-  [switch]$Silent,
-  [switch]$SkipKey
-)
-
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$TenantId = '547afe76-db4a-45d9-9af8-c970051a4c7d'
-$ClientId = 'e530089f-b183-4f7c-adc8-f130e619920e'
-$Scope = 'api://460fda2b-e82c-453b-af09-b2257ff9cd4e/Installer.Download'
-$Authority = "https://login.microsoftonline.com/$TenantId/oauth2/v2.0"
-$PortalUrl = 'https://developer.weareinbodyai.com'
-
-$BaseUrl = $BaseUrl.TrimEnd('/')
-if ($BaseUrl -notmatch '^https://' -and $BaseUrl -notmatch '^http://(127\.0\.0\.1|localhost)(:|/)') {
-  throw "보안상 HTTPS URL만 허용됩니다: $BaseUrl"
+function New-InBodyHttpClient([int]$TimeoutSeconds = 30) {
+  if ($PSVersionTable.PSEdition -eq 'Desktop') {
+    Add-Type -AssemblyName System.Net.Http
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  }
+  $handler = [System.Net.Http.HttpClientHandler]::new()
+  $handler.AllowAutoRedirect = $false
+  $handler.UseCookies = $false
+  $client = [System.Net.Http.HttpClient]::new($handler)
+  $client.Timeout = [TimeSpan]::FromSeconds($TimeoutSeconds)
+  return $client
 }
 
-$arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
-$target = "win32-$arch"
-Write-Host "`nInBody AI Desktop 설치를 시작합니다 ($target)"
+function Get-InBodyJsonProp($Object, [string]$Name) {
+  if ($null -eq $Object) { return $null }
+  $prop = $Object.PSObject.Properties[$Name]
+  if ($null -ne $prop) { return $prop.Value }
+  return $null
+}
 
-function ConvertTo-Base64Url([byte[]]$Bytes) {
+function ConvertTo-InBodyBase64Url([byte[]]$Bytes) {
   return [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
 }
 
-function Get-InBodyEntraToken {
+function Read-InBodyLoopbackHeaders($Stream, [byte[]]$Buffer, $Clock, [long]$Deadline) {
+  $count = 0
+  while ($count -lt $Buffer.Length) {
+    $remaining = $Deadline - $Clock.ElapsedMilliseconds
+    if ($remaining -le 0) { return $null }
+    $Stream.ReadTimeout = [int][Math]::Min($remaining, 15000L)
+    $start = [Math]::Max(0, $count - 3)
+    $read = $Stream.Read($Buffer, $count, $Buffer.Length - $count)
+    if ($read -eq 0) { return $null }
+    $count += $read
+    for ($i = $start; $i -le ($count - 4); $i++) {
+      if ($Buffer[$i] -eq 13 -and $Buffer[$i + 1] -eq 10 -and $Buffer[$i + 2] -eq 13 -and $Buffer[$i + 3] -eq 10) {
+        return [Text.Encoding]::ASCII.GetString($Buffer, 0, $i)
+      }
+    }
+  }
+  return $null
+}
+
+function Send-InBodyLoopbackHtml($Stream, [int]$StatusCode, [string]$Reason, [string]$Html) {
+  $body = [Text.Encoding]::UTF8.GetBytes($Html)
+  $head = [Text.Encoding]::ASCII.GetBytes(
+    "HTTP/1.1 $StatusCode $Reason`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($body.Length)`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
+  )
+  $Stream.Write($head, 0, $head.Length)
+  $Stream.Write($body, 0, $body.Length)
+  $Stream.Flush()
+}
+
+function Parse-InBodyLoopbackCallback([string]$Headers, [uri]$RedirectUri, [string]$ExpectedState) {
+  $lines = $Headers -split "`r`n"
+  if ($lines.Length -lt 1) { return $null }
+  $req = [regex]::Match($lines[0], '\AGET ([^ ?]+)(?:\?([\x21-\x22\x24-\x7e]+))? HTTP/1\.[01]\z')
+  if (-not $req.Success) { return $null }
+  if (-not [string]::Equals($req.Groups[1].Value, $RedirectUri.AbsolutePath, [StringComparison]::Ordinal)) {
+    return [pscustomobject]@{ Ignored = $true }
+  }
+  $hostSeen = $false
+  for ($i = 1; $i -lt $lines.Length; $i++) {
+    if ($lines[$i].StartsWith('Host:', [StringComparison]::OrdinalIgnoreCase)) {
+      if ($hostSeen -or -not [string]::Equals($lines[$i].Substring(5).Trim(), $RedirectUri.Authority, [StringComparison]::OrdinalIgnoreCase)) {
+        return $null
+      }
+      $hostSeen = $true
+    }
+  }
+  if (-not $hostSeen -or -not $req.Groups[2].Success) { return $null }
+
+  $fields = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+  foreach ($pair in $req.Groups[2].Value.Split('&')) {
+    $sep = $pair.IndexOf('=')
+    if ($sep -lt 1 -or $pair -match '%(?![0-9A-Fa-f]{2})') { return $null }
+    $k = [Net.WebUtility]::UrlDecode($pair.Substring(0, $sep))
+    if ($fields.ContainsKey($k)) { return $null }
+    $fields.Add($k, [Net.WebUtility]::UrlDecode($pair.Substring($sep + 1)))
+  }
+  if (-not $fields.ContainsKey('state') -or -not [string]::Equals($fields['state'], $ExpectedState, [StringComparison]::Ordinal)) {
+    return [pscustomobject]@{ Ignored = $false; Denied = $true; Error = 'state_mismatch' }
+  }
+  if ($fields.ContainsKey('error')) {
+    return [pscustomobject]@{ Ignored = $false; Denied = $true; Error = $fields['error'] }
+  }
+  if (-not $fields.ContainsKey('code') -or -not $fields['code']) { return $null }
+  return [pscustomobject]@{ Ignored = $false; Denied = $false; Code = $fields['code'] }
+}
+
+function Get-InBodyEntraToken([string]$Authority, [string]$ClientId, [string]$Scope) {
   if ($env:INBODY_INSTALLER_TOKEN) {
     return $env:INBODY_INSTALLER_TOKEN.Trim()
   }
   $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-  $vBytes = New-Object byte[] 32; $rng.GetBytes($vBytes)
-  $sBytes = New-Object byte[] 24; $rng.GetBytes($sBytes)
-  $verifier = ConvertTo-Base64Url $vBytes
-  $state = ConvertTo-Base64Url $sBytes
+  $vBytes = New-Object byte[] 32
+  $sBytes = New-Object byte[] 24
+  $rng.GetBytes($vBytes)
+  $rng.GetBytes($sBytes)
+  $verifier = ConvertTo-InBodyBase64Url $vBytes
+  $state = ConvertTo-InBodyBase64Url $sBytes
   $sha = [System.Security.Cryptography.SHA256]::Create()
-  $challenge = ConvertTo-Base64Url ($sha.ComputeHash([System.Text.Encoding]::ASCII.GetBytes($verifier)))
+  $challenge = ConvertTo-InBodyBase64Url ($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($verifier)))
 
-  $tcp = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)
-  $tcp.Start()
-  $port = $tcp.LocalEndpoint.Port
-  $tcp.Stop()
-
-  $prefix = "http://localhost:$port/inbody-installer/"
-  $redirectUri = "http://localhost:$port/inbody-installer/callback"
-  $listener = New-Object System.Net.HttpListener
-  $listener.Prefixes.Add($prefix)
+  $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+  $listener.ExclusiveAddressUse = $true
   $listener.Start()
+  $code = $null
+  $redirectUri = "http://localhost:$($listener.LocalEndpoint.Port)/inbody-installer/callback"
+  $redirectObj = [uri]$redirectUri
 
   try {
     $qs = @(
@@ -63,103 +127,192 @@ function Get-InBodyEntraToken {
       'code_challenge_method=S256'
       "code_challenge=$([Uri]::EscapeDataString($challenge))"
     ) -join '&'
-    Write-Host '브라우저에서 InBody 회사 계정(Microsoft 365)으로 로그인하세요...'
-    Start-Process "$Authority/authorize?$qs"
+    $authUrl = "$Authority/authorize?$qs"
+    Write-Host 'Sign in with your InBody company account (Microsoft 365) in your browser...'
+    try {
+      Start-Process -FilePath $authUrl -ErrorAction Stop
+    } catch {
+      Write-Host "Could not open browser automatically. Open this URL manually:`n$authUrl"
+    }
 
-    $ctxTask = $listener.GetContextAsync()
-    if (-not $ctxTask.Wait(300000)) {
-      throw '사내 로그인 시간이 초과되었습니다. 다시 시도해 주세요.'
-    }
-    $ctx = $ctxTask.Result
-    $query = [System.Web.HttpUtility]::ParseQueryString($ctx.Request.Url.Query)
-    $err = $query['error']
-    $gotState = $query['state']
-    $code = $query['code']
-    if ($err -or $gotState -ne $state -or -not $code) {
-      $buf = [System.Text.Encoding]::UTF8.GetBytes('<html><meta charset=utf-8><body><h3>로그인 실패</h3></body></html>')
-      $ctx.Response.StatusCode = 400
-      $ctx.Response.ContentType = 'text/html; charset=utf-8'
-      $ctx.Response.OutputStream.Write($buf, 0, $buf.Length)
-      $ctx.Response.Close()
-      throw "사내 로그인 실패: $err"
-    }
-    $okHtml = '<html><meta charset=utf-8><body style="font-family:sans-serif;background:#1e0710;color:#fff;display:grid;place-items:center;height:100vh"><div><h2>InBody 사내 로그인 완료</h2><p>이 창을 닫고 PowerShell로 돌아가세요.</p></div></body></html>'
-    $buf = [System.Text.Encoding]::UTF8.GetBytes($okHtml)
-    $ctx.Response.StatusCode = 200
-    $ctx.Response.ContentType = 'text/html; charset=utf-8'
-    $ctx.Response.OutputStream.Write($buf, 0, $buf.Length)
-    $ctx.Response.Close()
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $deadline = 300000L
+    $buffer = [byte[]]::new(16384)
 
-    $tokenResp = Invoke-RestMethod -Method Post -Uri "$Authority/token" -ContentType 'application/x-www-form-urlencoded' -Body @{
-      client_id     = $ClientId
-      grant_type    = 'authorization_code'
-      code          = $code
-      redirect_uri  = $redirectUri
-      code_verifier = $verifier
-      scope         = $Scope
+    while ($clock.ElapsedMilliseconds -lt $deadline) {
+      if (-not $listener.Pending()) {
+        Start-Sleep -Milliseconds 100
+        continue
+      }
+      $conn = $listener.AcceptTcpClient()
+      try {
+        $stream = $conn.GetStream()
+        $rawHeaders = Read-InBodyLoopbackHeaders $stream $buffer $clock $deadline
+        if (-not $rawHeaders) { continue }
+        $parsed = Parse-InBodyLoopbackCallback $rawHeaders $redirectObj $state
+        if ($null -eq $parsed -or $parsed.Ignored) {
+          Send-InBodyLoopbackHtml $stream 404 'Not Found' '<html><body>Not found</body></html>'
+          continue
+        }
+        if ($parsed.Denied) {
+          Send-InBodyLoopbackHtml $stream 400 'Bad Request' '<html><meta charset=utf-8><body><h3>InBody sign-in failed</h3></body></html>'
+          throw "InBody Entra sign-in failed: $($parsed.Error)"
+        }
+        Send-InBodyLoopbackHtml $stream 200 'OK' '<html><meta charset=utf-8><body style="font-family:sans-serif;background:#1e0710;color:#fff;display:grid;place-items:center;height:100vh"><div><h2>InBody sign-in complete</h2><p>You can close this tab and return to PowerShell.</p></div></body></html>'
+        $code = $parsed.Code
+        break
+      } finally {
+        $conn.Close()
+      }
     }
-    if (-not $tokenResp.access_token) {
-      throw 'Microsoft 액세스 토큰을 받지 못했습니다.'
+    if (-not $code) {
+      throw 'InBody Entra sign-in timed out after 5 minutes. Please try again.'
     }
-    return $tokenResp.access_token
   } finally {
     $listener.Stop()
   }
-}
 
-$headers = @{}
-if ($BaseUrl -match '^https://api\.weareinbodyai\.com/downloads/') {
-  Add-Type -AssemblyName System.Web
-  $token = Get-InBodyEntraToken
-  $headers['Authorization'] = "Bearer $token"
-  Write-Host '✓ InBody 사내 인증 완료'
-}
-
-$manifest = Invoke-RestMethod -Uri "$BaseUrl/manifest.json" -Headers $headers -TimeoutSec 20
-$platformEntry = $manifest.artifacts.$target
-if (-not $platformEntry -or -not $platformEntry.exe) {
-  throw "manifest.json에 현재 환경($target)용 Windows 설치 파일이 아직 등록되지 않았습니다."
-}
-$fileName = [string]$platformEntry.exe.file
-if ($fileName -match '[/\\]' -or $fileName.Contains('..') -or -not $fileName.EndsWith('.exe')) {
-  throw "안전하지 않은 설치 파일명입니다: $fileName"
-}
-$expectedSha = [string]$platformEntry.exe.sha256
-
-Write-Host "대상 버전: $($manifest.version) ($fileName)"
-$work = Join-Path ([IO.Path]::GetTempPath()) ("inbody-ai-install-" + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $work -Force | Out-Null
-try {
-  $setupExe = Join-Path $work $fileName
-  Write-Host '설치 파일 다운로드 중...'
-  Invoke-WebRequest -Uri "$BaseUrl/$fileName" -Headers $headers -OutFile $setupExe -TimeoutSec 300
-  $headers.Clear()
-
-  if ($expectedSha) {
-    $actualSha = (Get-FileHash -Path $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($actualSha -ne $expectedSha.ToLowerInvariant()) {
-      throw "SHA-256 무결성 검증 실패 (expected $expectedSha, actual $actualSha)"
+  $client = New-InBodyHttpClient 30
+  try {
+    $form = [Collections.Generic.Dictionary[string, string]]::new()
+    $form.Add('client_id', $ClientId)
+    $form.Add('grant_type', 'authorization_code')
+    $form.Add('code', $code)
+    $form.Add('redirect_uri', $redirectUri)
+    $form.Add('code_verifier', $verifier)
+    $form.Add('scope', $Scope)
+    $content = [System.Net.Http.FormUrlEncodedContent]::new($form)
+    $resp = $client.PostAsync("$Authority/token", $content).GetAwaiter().GetResult()
+    $body = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+    if (-not $resp.IsSuccessStatusCode) {
+      throw "Microsoft token exchange failed (HTTP $([int]$resp.StatusCode))."
     }
-    Write-Host '✓ SHA-256 무결성 검증 통과'
+    $tokenObj = $body | ConvertFrom-Json
+    $accessToken = Get-InBodyJsonProp $tokenObj 'access_token'
+    if (-not $accessToken) {
+      throw 'Microsoft token response did not include access_token.'
+    }
+    return [string]$accessToken
+  } finally {
+    $client.Dispose()
+  }
+}
+
+function Invoke-InBodyDownload([string]$Url, [string]$BearerToken, [string]$OutFile, [int]$TimeoutSeconds = 300) {
+  $client = New-InBodyHttpClient $TimeoutSeconds
+  try {
+    $req = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Get, $Url)
+    if ($BearerToken) {
+      $req.Headers.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', $BearerToken)
+    }
+    $resp = $client.SendAsync($req, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+    $status = [int]$resp.StatusCode
+    if ($status -ne 200) {
+      $errPreview = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+      if ($errPreview.Length -gt 200) { $errPreview = $errPreview.Substring(0, 200) }
+      throw "Download request failed for $Url (HTTP $status): $errPreview"
+    }
+    if ($OutFile) {
+      $src = $resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+      $dst = [IO.File]::Create($OutFile)
+      try {
+        $src.CopyTo($dst)
+      } finally {
+        $dst.Dispose()
+        $src.Dispose()
+      }
+      return $null
+    }
+    return $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+  } finally {
+    $client.Dispose()
+  }
+}
+
+function Install-InBodyAIDesktop([string]$BaseUrl = '', [bool]$Silent = $false, [bool]$SkipKey = $false) {
+  $tenantId = '547afe76-db4a-45d9-9af8-c970051a4c7d'
+  $clientId = 'e530089f-b183-4f7c-adc8-f130e619920e'
+  $scope = 'api://460fda2b-e82c-453b-af09-b2257ff9cd4e/Installer.Download'
+  $authority = "https://login.microsoftonline.com/$tenantId/oauth2/v2.0"
+  $portalUrl = 'https://developer.weareinbodyai.com'
+
+  if (-not $BaseUrl) {
+    $BaseUrl = if ($env:INBODY_AI_DOWNLOAD_URL) { $env:INBODY_AI_DOWNLOAD_URL } else { 'https://api.weareinbodyai.com/downloads/ai-desktop' }
+  }
+  $BaseUrl = $BaseUrl.Trim().TrimEnd('/')
+  if ($BaseUrl -match '\s' -or ($BaseUrl -notmatch '^https://' -and $BaseUrl -notmatch '^http://(127\.0\.0\.1|localhost)(:|/)')) {
+    throw "Invalid or non-HTTPS download URL: $BaseUrl"
   }
 
-  $argsList = if ($Silent) { @('/S') } else { @() }
-  Write-Host 'InBody AI 설치 프로그램을 실행합니다...'
-  $proc = Start-Process -FilePath $setupExe -ArgumentList $argsList -Wait -PassThru
-  if ($proc.ExitCode -ne 0) {
-    throw "설치 프로그램이 오류 코드 $($proc.ExitCode)로 종료되었습니다."
+  $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
+  $target = "win32-$arch"
+  Write-Host "`nStarting InBody AI Desktop installer ($target)..."
+
+  $token = ''
+  if ($BaseUrl -match '^https://api\.weareinbodyai\.com/downloads/') {
+    $token = Get-InBodyEntraToken $authority $clientId $scope
+    Write-Host '[OK] InBody Entra sign-in complete.'
   }
-  Write-Host "`n✓ InBody AI 설치가 완료되었습니다."
-  if (-not $SkipKey) {
-    $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
-    $codexEnv = Join-Path $codexHome '.env'
-    $hasKey = [bool]$env:APIM_API_KEY -or ((Test-Path $codexEnv) -and (Select-String -Path $codexEnv -Pattern '^\s*(export\s+)?APIM_API_KEY=[0-9a-fA-F]{32}\s*$' -Quiet))
-    if ($hasKey) {
-      Write-Host '✓ 기존 InBody APIM 키가 감지되었습니다 — 앱 실행 시 바로 연결됩니다.'
+
+  $manifestText = Invoke-InBodyDownload "$BaseUrl/manifest.json" $token '' 20
+  $manifest = $manifestText | ConvertFrom-Json
+  $artifacts = Get-InBodyJsonProp $manifest 'artifacts'
+  $platformEntry = Get-InBodyJsonProp $artifacts $target
+  $exeEntry = Get-InBodyJsonProp $platformEntry 'exe'
+  if (-not $exeEntry) {
+    $available = if ($artifacts) { (@($artifacts.PSObject.Properties | ForEach-Object { $_.Name }) -join ', ') } else { 'none' }
+    throw "No Windows installer ($target) is published in manifest.json yet (available: $available). Build and upload InBody-AI-*-win-$arch-Setup.exe via packaging/inbody/azure-pipelines.yml."
+  }
+  $fileName = [string](Get-InBodyJsonProp $exeEntry 'file')
+  if (-not $fileName -or $fileName -match '[/\\]' -or $fileName.Contains('..') -or -not $fileName.EndsWith('.exe')) {
+    throw "Unsafe installer filename in manifest: $fileName"
+  }
+  $expectedSha = [string](Get-InBodyJsonProp $exeEntry 'sha256')
+  $version = [string](Get-InBodyJsonProp $manifest 'version')
+
+  Write-Host "Target release: $version ($fileName)"
+  $work = Join-Path ([IO.Path]::GetTempPath()) ('inbody-ai-install-' + [Guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Path $work -Force | Out-Null
+  try {
+    $setupExe = Join-Path $work $fileName
+    Write-Host 'Downloading installer...'
+    Invoke-InBodyDownload "$BaseUrl/$fileName" $token $setupExe 300
+    $token = ''
+
+    if ($expectedSha) {
+      $actualSha = (Get-FileHash -Path $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
+      if ($actualSha -ne $expectedSha.ToLowerInvariant()) {
+        throw "SHA-256 verification failed (expected $expectedSha, actual $actualSha)"
+      }
+      Write-Host '[OK] SHA-256 integrity verified.'
+    }
+
+    $argsList = if ($Silent) { @('/S') } else { @() }
+    Write-Host 'Launching InBody AI installer...'
+    $proc = if ($argsList.Length -gt 0) {
+      Start-Process -FilePath $setupExe -ArgumentList $argsList -Wait -PassThru
     } else {
-      Write-Host "ℹ 처음 사용하시는 경우 앱 실행 후 $PortalUrl 에서 발급받은 32자리 APIM 키를 붙여넣으세요."
+      Start-Process -FilePath $setupExe -Wait -PassThru
     }
+    if ($proc.ExitCode -ne 0) {
+      throw "Installer exited with code $($proc.ExitCode)."
+    }
+    Write-Host "`n[OK] InBody AI Desktop installation complete."
+    if (-not $SkipKey) {
+      $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+      $codexEnv = Join-Path $codexHome '.env'
+      $hasKey = [bool]$env:APIM_API_KEY -or ((Test-Path $codexEnv) -and (Select-String -Path $codexEnv -Pattern '^\s*(export\s+)?APIM_API_KEY\s*=\s*[''"]?[0-9a-fA-F]{32}[''"]?\s*$' -Quiet))
+      if ($hasKey) {
+        Write-Host '[OK] Existing InBody APIM_API_KEY detected - launch InBody AI to connect immediately.'
+      } else {
+        Write-Host "[INFO] First-time setup: get your 32-hex APIM key from $portalUrl and paste it in InBody AI."
+      }
+    }
+  } finally {
+    Remove-Item -Path $work -Recurse -Force -ErrorAction SilentlyContinue
   }
-} finally {
-  Remove-Item -Path $work -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+$silentFlag = ($env:INBODY_AI_SILENT -eq '1' -or $env:INBODY_AI_SILENT -eq 'true')
+$skipKeyFlag = ($env:INBODY_AI_SKIP_KEY -eq '1' -or $env:INBODY_AI_SKIP_KEY -eq 'true')
+Install-InBodyAIDesktop '' $silentFlag $skipKeyFlag

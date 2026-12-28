@@ -138,10 +138,28 @@ test("standalone macOS install.sh and Windows install.ps1 satisfy syntax and sec
   const shPath = path.join(__dirname, "../packaging/inbody/install.sh");
   const psPath = path.join(__dirname, "../packaging/inbody/install.ps1");
   const sh = fs.readFileSync(shPath, "utf8");
-  const ps = fs.readFileSync(psPath, "utf8");
+  const psRaw = fs.readFileSync(psPath);
+  const ps = psRaw.toString("utf8");
   if (process.platform !== "win32") {
     await execFileAsync("bash", ["-n", shPath]);
   }
+  // Windows PowerShell 5.1 `irm ... | iex` breaks if a script starts with a UTF-8 BOM
+  // or a top-level param(...) block (turning comma-separated params into "$BaseUrl False False").
+  assert.ok(
+    !psRaw.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])),
+    "install.ps1 must not contain a UTF-8 BOM",
+  );
+  assert.ok(
+    !/^\s*param\s*\(/m.test(ps),
+    "install.ps1 must not have a top-level param(...) block for irm | iex safety",
+  );
+  assert.match(ps, /SecurityProtocolType\]::Tls12/);
+  assert.match(ps, /AllowAutoRedirect\s*=\s*\$false/);
+  assert.match(ps, /TcpListener/);
+  assert.ok(
+    !/HttpListener/.test(ps),
+    "install.ps1 should use TcpListener instead of HttpListener to avoid Windows URLACL issues",
+  );
   for (const script of [sh, ps]) {
     assert.match(
       script,
